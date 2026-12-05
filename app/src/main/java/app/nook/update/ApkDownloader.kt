@@ -11,14 +11,14 @@ import java.io.File
 import java.io.IOException
 
 /** Downloads release APKs into cacheDir/updates and sanity-checks them. */
-class ApkDownloader(
+open class ApkDownloader(
     private val context: Context,
     private val client: Call.Factory,
     private val log: DebugLog,
 ) {
     private val dir = File(context.cacheDir, "updates")
 
-    suspend fun download(
+    open suspend fun download(
         release: ReleaseInfo,
         onProgress: (downloaded: Long, total: Long) -> Unit,
     ): Result<File> = withContext(Dispatchers.IO) {
@@ -86,7 +86,7 @@ class ApkDownloader(
     }
 
     /** Deletes partial downloads and APKs that are not newer than the running version. */
-    fun cleanOld(currentVersionCode: Int) {
+    open fun cleanOld(currentVersionCode: Int) {
         dir.listFiles()?.forEach { file ->
             val code = Regex("""nook-(\d+)\.apk$""").find(file.name)?.groupValues?.get(1)?.toIntOrNull()
             if (code == null || code <= currentVersionCode) file.delete()

@@ -29,6 +29,7 @@ class UpdateManager(
         settings.lastUpdateCheck.stateIn(scope, SharingStarted.Eagerly, null)
 
     private var job: Job? = null
+    private var installingSince = 0L
 
     init {
         downloader.cleanOld(currentVersionCode)
@@ -45,6 +46,7 @@ class UpdateManager(
     }
 
     fun checkNow() {
+        recoverStaleInstall()
         if (isBusy()) return
         _state.value = UpdateState.Checking
         job = scope.launch {
@@ -86,6 +88,7 @@ class UpdateManager(
                 _state.value = UpdateState.InstallFailed(release, it.message ?: "Download failed")
                 return@launch
             }
+            installingSince = clock()
             _state.value = UpdateState.Installing(release)
             installer.install(file).onFailure {
                 _state.value = UpdateState.InstallFailed(release, it.message ?: "Install failed")
@@ -95,7 +98,19 @@ class UpdateManager(
 
     /** Resumes the install after the user returns from the "unknown apps" settings page. */
     fun onResume() {
+        recoverStaleInstall()
         if (_state.value is UpdateState.NeedsInstallPermission && installer.canInstall()) startUpdate()
+    }
+
+    /**
+     * If the system install prompt was backgrounded or dropped, no [InstallEvent] ever arrives and we
+     * would stay in Installing forever. After [INSTALL_STALE_MILLIS] go back to Available.
+     */
+    private fun recoverStaleInstall() {
+        val current = _state.value as? UpdateState.Installing ?: return
+        if (clock() - installingSince < INSTALL_STALE_MILLIS) return
+        log.log("update", "Install got no result after ${INSTALL_STALE_MILLIS / 1000}s; returning to Available")
+        _state.value = UpdateState.Available(current.release)
     }
 
     private fun onInstallEvent(event: InstallEvent) {
@@ -112,6 +127,7 @@ class UpdateManager(
     }
 
     companion object {
+        const val INSTALL_STALE_MILLIS = 30_000L
         const val CHECK_INTERVAL_MILLIS = 6 * 60 * 60 * 1000L
     }
 }

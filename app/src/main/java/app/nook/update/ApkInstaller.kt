@@ -13,12 +13,12 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 /** Installs APKs through the PackageInstaller session API. */
-class ApkInstaller(private val context: Context, private val log: DebugLog) {
+open class ApkInstaller(private val context: Context, private val log: DebugLog) {
 
-    fun canInstall(): Boolean = context.packageManager.canRequestPackageInstalls()
+    open fun canInstall(): Boolean = context.packageManager.canRequestPackageInstalls()
 
     /** Opens the "install unknown apps" settings page for this app. */
-    fun openInstallPermissionSettings() {
+    open fun openInstallPermissionSettings() {
         val intent = Intent(
             Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
             Uri.parse("package:${context.packageName}"),
@@ -27,7 +27,7 @@ class ApkInstaller(private val context: Context, private val log: DebugLog) {
     }
 
     /** Streams [apk] into a session and commits it; the outcome arrives via [InstallEvents]. */
-    suspend fun install(apk: File): Result<Unit> = withContext(Dispatchers.IO) {
+    open suspend fun install(apk: File): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
             val installer = context.packageManager.packageInstaller
             val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)

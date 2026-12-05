@@ -6,7 +6,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.Call
 import okhttp3.Request
 
-class UpdateChecker(
+open class UpdateChecker(
     private val client: Call.Factory,
     private val owner: String,
     private val repo: String,
@@ -14,7 +14,7 @@ class UpdateChecker(
     private val log: DebugLog,
     private val baseUrl: String = "https://api.github.com",
 ) {
-    suspend fun check(): CheckResult = withContext(Dispatchers.IO) {
+    open suspend fun check(): CheckResult = withContext(Dispatchers.IO) {
         val request = Request.Builder()
             .url("$baseUrl/repos/$owner/$repo/releases/latest")
             .header("Accept", "application/vnd.github+json")
