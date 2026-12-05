@@ -25,7 +25,7 @@ Mockups: https://claude.ai/artifact/AFUMnqe4fK5gs3TCoMKdLj
 | Device | How Nook talks to it | State known? |
 |---|---|---|
 | Philips WiZ bulb | Directly over Wi-Fi (local) | Yes |
-| Tapo plug → **Geyser** (1 plug now, more later) | Directly over Wi-Fi after a one-time TP-Link login | Yes |
+| Tapo P110 plug → **Geyser** (1 plug now, more later; P110 reports power use) | Directly over Wi-Fi after a one-time TP-Link login | Yes |
 | TCL Google TV | Directly over Wi-Fi; power via IR | Yes (except power-on) |
 | Fan | HomeMate IR blaster (via Tuya cloud) | No: last command only |
 | TV backlight LEDs (only on/off set up; defaults to red) | HomeMate IR blaster (via Tuya cloud) | No: last command only |
@@ -48,7 +48,7 @@ Mockups: https://claude.ai/artifact/AFUMnqe4fK5gs3TCoMKdLj
 
 1. App skeleton: Kotlin + Jetpack Compose, Nook theme, Home screen with tiles. GitHub Actions builds an installable APK.
 2. WiZ bulb: discover, on/off, brightness, white temperature, colour.
-3. Tapo plug: login, discover, on/off, power reading if supported.
+3. Tapo P110 plug: login, discover, on/off, live power reading.
 4. Google TV: pairing, state, D-pad, volume, app launch, keyboard.
 5. HomeMate via Tuya: account link, list remotes, send fan/LED/TV-power keys.
 6. "All off" with undo.
