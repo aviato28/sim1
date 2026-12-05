@@ -1,0 +1,121 @@
+name: Android
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Test, build and lint
+        run: ./gradlew testDebugUnitTest assembleDebug lintDebug
+      - name: Record screenshots
+        run: ./gradlew recordRoborazziDebug
+      - name: Publish screenshots to the ci-screenshots branch
+        if: github.event_name == 'pull_request'
+        env:
+          PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          out="$RUNNER_TEMP/shots"
+          git clone --quiet --depth 1 --branch ci-screenshots "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "$out" \
+            || { git init --quiet "$out"; git -C "$out" checkout --quiet --orphan ci-screenshots; git -C "$out" remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"; }
+          rm -rf "$out/pr-$PR" && mkdir -p "$out/pr-$PR"
+          cp app/build/outputs/roborazzi/*.png "$out/pr-$PR/"
+          echo "$SHA" > "$out/pr-$PR/SHA"
+          cd "$out"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit --quiet -m "Screenshots for PR #$PR at ${SHA::7}" || exit 0
+          git push --quiet origin ci-screenshots
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nook-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reports
+          path: |
+            app/build/reports/lint-results-debug.html
+            app/build/reports/tests/
+          if-no-files-found: ignore
+
+  release:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      NOOK_KEYSTORE_BASE64: ${{ secrets.NOOK_KEYSTORE_BASE64 }}
+      NOOK_KEYSTORE_PASSWORD: ${{ secrets.NOOK_KEYSTORE_PASSWORD }}
+      NOOK_KEY_ALIAS: ${{ secrets.NOOK_KEY_ALIAS }}
+      NOOK_KEY_PASSWORD: ${{ secrets.NOOK_KEY_PASSWORD }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Check signing secrets
+        run: |
+          missing=""
+          for name in NOOK_KEYSTORE_BASE64 NOOK_KEYSTORE_PASSWORD NOOK_KEY_ALIAS NOOK_KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then missing="$missing $name"; fi
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Missing GitHub secrets:$missing. Add them under Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Decode keystore
+        run: |
+          echo "$NOOK_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/nook-release.jks"
+          echo "NOOK_KEYSTORE_FILE=$RUNNER_TEMP/nook-release.jks" >> "$GITHUB_ENV"
+      - name: Build signed release
+        run: |
+          code=$((GITHUB_RUN_NUMBER + 100))
+          echo "NOOK_VERSION_CODE=$code" >> "$GITHUB_ENV"
+          NOOK_VERSION_CODE=$code ./gradlew assembleRelease
+      - name: Publish GitHub Release
+        run: |
+          code="$NOOK_VERSION_CODE"
+          tag="v0.1.$code"
+          prev=$(git tag --list 'v0.1.*' --sort=-version:refname | grep -vx "$tag" | head -n1 || true)
+          if [ -n "$prev" ]; then
+            notes=$(git log --pretty='- %s' "$prev..HEAD")
+          else
+            notes=""
+          fi
+          if [ -z "$notes" ]; then
+            notes="- $(git log -1 --pretty=%s)"
+          fi
+          apk="nook-0.1.$code.apk"
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/$apk"
+          gh release create "$tag" "$RUNNER_TEMP/$apk" \
+            --target "$GITHUB_SHA" \
+            --title "Nook 0.1.$code" \
+            --notes "$notes"
+      - name: Remove keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/nook-release.jks"
