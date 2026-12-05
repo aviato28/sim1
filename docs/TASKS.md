@@ -16,6 +16,8 @@ Mockups: https://claude.ai/artifact/AFUMnqe4fK5gs3TCoMKdLj
 - **Platform:** Android only (native Kotlin). Runs on the phone itself; no hub or server at home.
 - **Rooms:** devices belong to rooms; the room switcher stays hidden while there is only one (Bedroom).
 - **TV (TCL Google TV):** controlled directly over Wi-Fi (Android TV Remote protocol, one-time pairing code). **Power on/off always goes through the HomeMate IR blaster** (reliable from fully off).
+- **Scenes:** only **Movie** for now = bulb off, TV backlight on, TV on. No Sleep scene (too situational); everything else manual.
+- **Geyser:** "turn off after" timer (15/30/45/60 min), auto-off encouraged.
 - **IR honesty:** IR-only devices (fan, TV backlight) show "Last sent · …", never a fake on/off state.
 
 ## Devices
@@ -23,10 +25,10 @@ Mockups: https://claude.ai/artifact/AFUMnqe4fK5gs3TCoMKdLj
 | Device | How Nook talks to it | State known? |
 |---|---|---|
 | Philips WiZ bulb | Directly over Wi-Fi (local) | Yes |
-| Tapo plug (1 now, more later) | Directly over Wi-Fi after a one-time TP-Link login | Yes |
+| Tapo plug → **Geyser** (1 plug now, more later) | Directly over Wi-Fi after a one-time TP-Link login | Yes |
 | TCL Google TV | Directly over Wi-Fi; power via IR | Yes (except power-on) |
 | Fan | HomeMate IR blaster (via Tuya cloud) | No: last command only |
-| TV backlight LEDs | HomeMate IR blaster (via Tuya cloud) | No: last command only |
+| TV backlight LEDs (only on/off set up; defaults to red) | HomeMate IR blaster (via Tuya cloud) | No: last command only |
 
 ## Open questions
 
@@ -36,11 +38,11 @@ Mockups: https://claude.ai/artifact/AFUMnqe4fK5gs3TCoMKdLj
 
 - [x] Home, Bulb, Fan, TV, Night mode, Icon, Wordmark, Palette (v1)
 - [x] TV v2: direct control (real on/off, app shortcuts Penumbra Plus / YouTube / Spotify, real volume, keyboard)
-- [ ] Plug detail (on/off, power use if the model reports it, timer)
-- [ ] TV backlight detail (IR buttons)
+- [ ] Geyser detail (on/off, auto-off timer, power use if the model reports it)
+- [x] ~~TV backlight detail~~: not needed (on/off only, tap the tile)
 - [ ] Settings (accounts, rooms, night mode time)
 - [ ] Add device flow
-- [ ] Scenes: what tapping one does, and creating one
+- [ ] Movie scene screen
 
 ## Build backlog (not started)
 
@@ -50,6 +52,6 @@ Mockups: https://claude.ai/artifact/AFUMnqe4fK5gs3TCoMKdLj
 4. Google TV: pairing, state, D-pad, volume, app launch, keyboard.
 5. HomeMate via Tuya: account link, list remotes, send fan/LED/TV-power keys.
 6. "All off" with undo.
-7. Scenes (e.g. Sleep, Movie).
+7. Scenes: Movie (bulb off, LEDs on, TV on). Custom scenes later.
 8. Night mode.
 9. Later: home-screen widget, Quick Settings tiles, timers, energy history, more rooms.
