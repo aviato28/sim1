@@ -34,15 +34,15 @@ Mockups: https://claude.ai/artifact/AFUMnqe4fK5gs3TCoMKdLj
 
 - [ ] HomeMate: confirm it links to Tuya (Tuya developer account + app-account link). Fallback: re-pair blaster into Smart Life.
 
-## Mockups to do
+## Mockups (v1 complete)
 
 - [x] Home, Bulb, Fan, TV, Night mode, Icon, Wordmark, Palette (v1)
 - [x] TV v2: direct control (real on/off, app shortcuts Penumbra Plus / YouTube / Spotify, real volume, keyboard)
-- [ ] Geyser detail (on/off, auto-off timer, power use if the model reports it)
+- [x] Geyser detail (on/off, auto-off timer, power use if the model reports it)
 - [x] ~~TV backlight detail~~: not needed (on/off only, tap the tile)
-- [ ] Settings (accounts, rooms, night mode time)
-- [ ] Add device flow
-- [ ] Movie scene screen
+- [x] Settings (accounts, rooms, night mode time)
+- [x] Add device flow
+- [x] Movie scene screen
 
 ## Build backlog (not started)
 
