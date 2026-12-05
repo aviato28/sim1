@@ -8,6 +8,10 @@ Mockups: https://claude.ai/artifact/AFUMnqe4fK5gs3TCoMKdLj
 ## Decided
 
 - **Name:** Nook
+- **Icon:** concept A "Alcove": arched doorway outline in amber with a warm glowing dot inside, on warm charcoal.
+- **Wordmark:** "Nook" in Fraunces 600 (soft serif), amber on dark.
+- **Tagline:** "Everything in your nook."
+- **TV quick launch:** Penumbra Plus (exact name), YouTube, Spotify.
 - **Look:** "Warm dark": warm charcoal background, rounded tiles that glow in the device's real colour when on, controls low on the screen for one-thumb use, night mode that dims and drops blue after 22:00.
 - **Platform:** Android only (native Kotlin). Runs on the phone itself; no hub or server at home.
 - **Rooms:** devices belong to rooms; the room switcher stays hidden while there is only one (Bedroom).
@@ -26,11 +30,7 @@ Mockups: https://claude.ai/artifact/AFUMnqe4fK5gs3TCoMKdLj
 
 ## Open questions
 
-- [ ] Icon: concept A "Alcove" recommended. Pick one.
-- [ ] Wordmark: Fraunces serif "Nook" recommended. Pick one.
-- [ ] Tagline (optional): "Everything in your nook." recommended.
 - [ ] HomeMate: confirm it links to Tuya (Tuya developer account + app-account link). Fallback: re-pair blaster into Smart Life.
-- [ ] Penumbra Plus: confirm the exact app name on the TV.
 
 ## Mockups to do
 
