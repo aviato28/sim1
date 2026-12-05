@@ -35,7 +35,7 @@ Mockups: https://claude.ai/artifact/AFUMnqe4fK5gs3TCoMKdLj
 ## Mockups to do
 
 - [x] Home, Bulb, Fan, TV, Night mode, Icon, Wordmark, Palette (v1)
-- [ ] TV v2: direct control (real on/off, app shortcuts Penumbra Plus / YouTube / Spotify, real volume, keyboard)
+- [x] TV v2: direct control (real on/off, app shortcuts Penumbra Plus / YouTube / Spotify, real volume, keyboard)
 - [ ] Plug detail (on/off, power use if the model reports it, timer)
 - [ ] TV backlight detail (IR buttons)
 - [ ] Settings (accounts, rooms, night mode time)
