@@ -11,3 +11,4 @@ captures/
 keystore.properties
 *.apk
 *.aab
+app/build/outputs/roborazzi/

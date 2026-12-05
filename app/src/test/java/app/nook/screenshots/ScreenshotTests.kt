@@ -1,0 +1,149 @@
+package app.nook.screenshots
+
+import android.content.Context
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.test.core.app.ApplicationProvider
+import app.nook.R
+import app.nook.devices.fake.FakeDeviceRepository
+import app.nook.log.DebugLog
+import app.nook.store.SettingsStore
+import app.nook.ui.home.HomeScreen
+import app.nook.ui.home.HomeViewModel
+import app.nook.ui.settings.SettingsScreen
+import app.nook.ui.settings.SettingsViewModel
+import app.nook.ui.theme.NookColors
+import app.nook.ui.theme.NookTheme
+import app.nook.update.ApkDownloader
+import app.nook.update.ApkInstaller
+import app.nook.update.CheckResult
+import app.nook.update.ReleaseInfo
+import app.nook.update.UpdateChecker
+import app.nook.update.UpdateManager
+import app.nook.update.UpdateState
+import com.github.takahirom.roborazzi.captureRoboImage
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import okhttp3.OkHttpClient
+import org.junit.After
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+
+/**
+ * Renders the real screens on the JVM (Robolectric native graphics) so the UI can be reviewed
+ * without a device. PNGs are only written by `./gradlew recordRoborazziDebug`; a plain
+ * `testDebugUnitTest` runs these as ordinary smoke tests and writes nothing.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "w412dp-h915dp-xxhdpi", sdk = [35])
+class ScreenshotTests {
+    @get:Rule val rule = createComposeRule()
+
+    private val context: Context = ApplicationProvider.getApplicationContext()
+    private val log = DebugLog()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val release = ReleaseInfo(
+        versionCode = 105,
+        versionName = "0.1.105",
+        notes = "Faster tile response\nFixes the update prompt getting stuck\nSmaller APK",
+        apkUrl = "https://example.invalid/nook.apk",
+        apkSize = 12_000_000,
+    )
+
+    @After fun tearDown() = scope.cancel()
+
+    private fun shot(name: String) =
+        rule.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
+
+    private fun updates(available: Boolean, lastCheck: Long? = null): UpdateManager {
+        val store = SettingsStore(
+            PreferenceDataStoreFactory.create(scope = scope) {
+                File.createTempFile("shots", ".preferences_pb").also { it.delete() }
+            },
+        )
+        val checker = object : UpdateChecker(OkHttpClient(), "o", "r", 1, log) {
+            override suspend fun check() = if (available) CheckResult.Available(release) else CheckResult.UpToDate
+        }
+        val downloader = object : ApkDownloader(context, OkHttpClient(), log) {
+            override fun cleanOld(currentVersionCode: Int) = Unit
+        }
+        val installer = object : ApkInstaller(context, log) {
+            override fun canInstall() = true
+        }
+        return UpdateManager(checker, downloader, installer, store, log, scope, 1, clock = { lastCheck ?: 0L })
+    }
+
+    private fun homeVm(updates: UpdateManager?) =
+        HomeViewModel(FakeDeviceRepository(latencyMillis = 0L..0L), updates, log)
+
+    private fun settle() {
+        rule.mainClock.advanceTimeBy(1_500)
+        rule.waitForIdle()
+    }
+
+    @Test fun home_default() {
+        rule.setContent { NookTheme { HomeScreen(homeVm(null), onOpenSettings = {}) } }
+        settle()
+        shot("home_default")
+    }
+
+    @Test fun home_update_available() {
+        val updates = updates(available = true)
+        updates.checkNow()
+        rule.setContent { NookTheme { HomeScreen(homeVm(updates), onOpenSettings = {}) } }
+        rule.waitUntil(5_000) { updates.state.value is UpdateState.Available }
+        settle()
+        shot("home_update_available")
+    }
+
+    @Test fun home_all_off_undo() {
+        rule.setContent { NookTheme { HomeScreen(homeVm(null), onOpenSettings = {}) } }
+        settle()
+        rule.onNodeWithText("All off").performClick()
+        settle()
+        rule.onNodeWithText("Undo").assertExists()
+        shot("home_all_off_undo")
+    }
+
+    @Test fun settings() {
+        val updates = updates(available = false)
+        updates.checkNow()
+        val vm = SettingsViewModel(updates, FakeDeviceRepository(), log)
+        rule.setContent { NookTheme { SettingsScreen(vm, log, onBack = {}) } }
+        rule.waitUntil(5_000) { vm.lastChecked.value != null }
+        settle()
+        shot("settings")
+    }
+
+    @Test fun app_icon() {
+        rule.setContent {
+            // 144dp at xxhdpi (3x) = 432px; the 108dp vectors are scaled to fill it.
+            Box(Modifier.requiredSize(144.dp).background(NookColors.Ground)) {
+                Image(painterResource(R.drawable.ic_launcher_background), null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
+                Image(painterResource(R.drawable.ic_launcher_foreground), null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
+            }
+        }
+        settle()
+        shot("app_icon")
+    }
+}
