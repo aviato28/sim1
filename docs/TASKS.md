@@ -7,51 +7,79 @@ Mockups: https://claude.ai/artifact/AFUMnqe4fK5gs3TCoMKdLj
 
 ## Decided
 
-- **Name:** Nook
-- **Icon:** concept A "Alcove": arched doorway outline in amber with a warm glowing dot inside, on warm charcoal.
-- **Wordmark:** "Nook" in Fraunces 600 (soft serif), amber on dark.
-- **Tagline:** "Everything in your nook."
-- **TV quick launch:** Penumbra Plus (exact name), YouTube, Spotify.
-- **Look:** "Warm dark": warm charcoal background, rounded tiles that glow in the device's real colour when on, controls low on the screen for one-thumb use, night mode that dims and drops blue after 22:00.
-- **Platform:** Android only (native Kotlin). Runs on the phone itself; no hub or server at home.
-- **Rooms:** devices belong to rooms; the room switcher stays hidden while there is only one (Bedroom).
-- **TV (TCL Google TV):** controlled directly over Wi-Fi (Android TV Remote protocol, one-time pairing code). **Power on/off always goes through the HomeMate IR blaster** (reliable from fully off).
-- **Scenes:** only **Movie** for now = bulb off, TV backlight on, TV on. No Sleep scene (too situational); everything else manual.
-- **Geyser:** "turn off after" timer (15/30/45/60 min), auto-off encouraged.
-- **IR honesty:** IR-only devices (fan, TV backlight) show "Last sent · …", never a fake on/off state.
+### Brand and look
+- **Name:** Nook. **Icon:** concept A "Alcove" (amber arch outline, warm glowing dot, warm charcoal). **Wordmark:** "Nook" in Fraunces 600. **Tagline:** "Everything in your nook."
+- **Look:** "Warm dark": warm charcoal, rounded tiles that glow in the device's real colour when on, controls low on the screen for one-thumb use. Night mode: one dimmed, no-blue theme after 22:00.
+
+### Platform and delivery
+- **Android only**, native Kotlin + Jetpack Compose. Target phone: Samsung S25 Ultra (One UI 9). Runs on the phone; no hub at home.
+- **In-app updater from build 1.** GitHub Actions builds a signed APK on each release; Nook checks GitHub Releases when opened, plus a "Check for updates" button in Settings. Shows what changed, downloads, then Android's Install prompt (one tap; unavoidable for sideloaded apps). First install is manual, once.
+- **Signing key** lives in GitHub secrets; the user keeps a backup copy. Losing it = no more updates without an uninstall.
+- **Repo is public**: no secrets, keys, logins or home IP addresses are ever committed. Everything sensitive is entered in the app and stored encrypted on the phone (Android Keystore), excluded from backups.
+
+### Device behaviour
+- **TV (TCL Google TV):** controlled directly over Wi-Fi (Android TV Remote protocol, one-time pairing code). **Power via the IR blaster**, but only sent when the TV reports off/unreachable, because IR power is a toggle. Quick launch: Penumbra Plus, YouTube, Spotify. Tile shows "Now playing": the app currently open (app name, not the show title).
+- **Fan (IR):** one power *toggle* + direct speed buttons (pressing a speed turns it on at that speed). So:
+  - "Fan on" = send last used speed (always lands on).
+  - "Fan off" (All off, sleep timer) = send speed 1, then power: guaranteed off from any state (brief blip if it was already off).
+  - Fan sleep timer (low priority).
+- **TV backlight LEDs (IR):** separate On and Off buttons (red default), so on/off is always exact. Tap the tile; no detail screen.
+- **Geyser (Tapo P110 plug):**
+  - "Turn off after" 15/30/45/60 min, set **on the plug's own countdown timer** so it fires even if the phone is off or away.
+  - Safety cap: always off after 60 min unless the user changes it.
+  - Live watts, plus energy and cost: today / this month in kWh and ₹. Default rate ₹5.80 per unit (BESCOM domestic FY 2026-27, from desiutility.com, unverified against the KERC order; excludes fixed charge and surcharges). Editable in Settings.
+  - No schedules (user's hours vary).
+- **IR honesty:** the fan shows "Last sent · …", never a fake on/off state.
+- **Scenes:** only **Movie** = bulb off, LEDs on, TV on (power only if it's off). Hard-coded; no scene editor in v1.
+- **All off:** bulb, geyser, TV (if on), LEDs (exact Off), fan (speed 1 + power). With undo.
+
+### Reliability
+- Optimistic UI: tile changes on tap; if the device doesn't confirm in ~2 s it reverts and says "Couldn't reach …".
+- Devices tracked by hardware ID (MAC / device ID), not IP, and rediscovered if the address changes. Router IP reservation: not needed.
+- HomeMate: try **local** Tuya control (device key fetched once from Tuya cloud) first; Tuya cloud as fallback.
+- Off home Wi-Fi: local-only tiles grey out "Not on home Wi-Fi". Remote control via cloud where possible (see backlog).
+- "Copy debug log" in Settings for remote debugging.
+- Debug-only fake devices so every screen can be tested without hardware; a short real-device checklist per release.
+- One module per brand, isolated, so a vendor firmware change only breaks one part.
+- No background polling; talk to devices only when the app, widget or a Quick Settings tile is used.
+
+### Rooms and setup
+- Rooms exist in the data model; no room UI until a second room exists (Bedroom only now).
+- First-run setup wizard (link TP-Link, link Tuya/HomeMate, pair TV, find bulb); re-runnable from Settings. Replaces a full "add device" screen for v1.
 
 ## Devices
 
 | Device | How Nook talks to it | State known? |
 |---|---|---|
-| Philips WiZ bulb | Directly over Wi-Fi (local) | Yes |
-| Tapo P110 plug → **Geyser** (1 plug now, more later; P110 reports power use) | Directly over Wi-Fi after a one-time TP-Link login | Yes |
-| TCL Google TV | Directly over Wi-Fi; power via IR | Yes (except power-on) |
-| Fan | HomeMate IR blaster (via Tuya cloud) | No: last command only |
-| TV backlight LEDs (only on/off set up; defaults to red) | HomeMate IR blaster (via Tuya cloud) | No: last command only |
+| Philips WiZ bulb | Directly over Wi-Fi (local UDP) | Yes |
+| Tapo P110 plug → **Geyser** (1 now, more later) | Directly over Wi-Fi after a one-time TP-Link login | Yes, plus live watts and energy history |
+| TCL Google TV | Directly over Wi-Fi; power via IR when off | Yes |
+| Fan | HomeMate IR blaster (Tuya local, cloud fallback) | No: last command only |
+| TV backlight LEDs (red) | HomeMate IR blaster (Tuya local, cloud fallback) | Exact on/off commands, state assumed |
 
 ## Open questions
 
-- [ ] HomeMate: confirm it links to Tuya (Tuya developer account + app-account link). Fallback: re-pair blaster into Smart Life.
+- [ ] HomeMate: confirm it links to a Tuya developer account (user will set up, guided, at build step 6). Fallback: re-pair the blaster into Smart Life.
+- [ ] HomeMate local control: does its firmware allow it? Answered by trying during step 6.
 
 ## Mockups (v1 complete)
 
-- [x] Home, Bulb, Fan, TV, Night mode, Icon, Wordmark, Palette (v1)
-- [x] TV v2: direct control (real on/off, app shortcuts Penumbra Plus / YouTube / Spotify, real volume, keyboard)
-- [x] Geyser detail (on/off, auto-off timer, power use if the model reports it)
-- [x] ~~TV backlight detail~~: not needed (on/off only, tap the tile)
-- [x] Settings (accounts, rooms, night mode time)
-- [x] Add device flow
-- [x] Movie scene screen
+- [x] Home, Bulb, Fan, TV v2, Night mode, Geyser, Movie, Add device, Settings, Icon, Wordmark, Palette
+- [ ] Update after decisions above: Geyser energy/cost section and safety cap; TV "Now playing"; widget and Quick Settings tiles; first-run setup wizard; Settings → electricity rate, debug log.
 
-## Build backlog (not started)
+## Build plan (not started)
 
-1. App skeleton: Kotlin + Jetpack Compose, Nook theme, Home screen with tiles. GitHub Actions builds an installable APK.
-2. WiZ bulb: discover, on/off, brightness, white temperature, colour.
-3. Tapo P110 plug: login, discover, on/off, live power reading.
-4. Google TV: pairing, state, D-pad, volume, app launch, keyboard.
-5. HomeMate via Tuya: account link, list remotes, send fan/LED/TV-power keys.
-6. "All off" with undo.
-7. Scenes: Movie (bulb off, LEDs on, TV on). Custom scenes later.
-8. Night mode.
-9. Later: home-screen widget, Quick Settings tiles, timers, energy history, more rooms.
+Each step ends with a release the user installs through the in-app updater and tests with a short checklist.
+
+1. **Foundations:** project skeleton, Nook theme and icon, Home with tiles on fake devices, encrypted settings store, debug log, GitHub Actions signed build + Release, **in-app updater**. Needs: signing key in GitHub secrets.
+2. **WiZ bulb:** discover, on/off, brightness, white temperature, colour, presets.
+3. **Tapo P110 / Geyser:** TP-Link login, discover, on/off, live watts, on-plug countdown timer + 60 min safety cap, energy + ₹ cost.
+4. **Google TV:** pairing code, real on/off, Now playing, D-pad, volume, keyboard, app shortcuts.
+5. **Widget + Quick Settings tiles:** home-screen widget (required) with tiles; QS tiles for Geyser, TV power, Fan.
+6. **HomeMate via Tuya:** guided Tuya developer setup, account link, list remotes, local-first control, fan (speeds, safe off) and LEDs (on/off), TV power fallback.
+7. **Movie scene and All off** (with the safe-toggle logic above) + undo.
+8. **Night mode** + first-run setup wizard polish.
+9. **Away from home:** Geyser via TP-Link cloud, fan/LEDs/TV power via Tuya cloud. Bulb and TV direct controls stay home-only.
+10. **Small extras:** fan sleep timer.
+
+**Later / parked:** scene editor, room UI, schedules, phone volume keys for the TV.
