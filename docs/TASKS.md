@@ -1,7 +1,7 @@
 # Nook — task list
 
 Personal Android app to control every smart device at home from one place.
-Status: **planning**. Nothing gets built until the go-ahead.
+Status: **step 1 released** (Nook 0.1.103, simulated devices + in-app updater). Each next step is built only on the user's go-ahead.
 
 Mockups: https://claude.ai/artifact/AFUMnqe4fK5gs3TCoMKdLj
 
@@ -67,11 +67,11 @@ Mockups: https://claude.ai/artifact/AFUMnqe4fK5gs3TCoMKdLj
 - [x] Home, Bulb, Fan, TV v2, Night mode, Geyser, Movie, Add device, Settings, Icon, Wordmark, Palette
 - [ ] Update after decisions above: Geyser energy/cost section and safety cap; TV "Now playing"; widget and Quick Settings tiles; first-run setup wizard; Settings → electricity rate, debug log.
 
-## Build plan (not started)
+## Build plan
 
 Each step ends with a release the user installs through the in-app updater and tests with a short checklist.
 
-1. **Foundations:** project skeleton, Nook theme and icon, Home with tiles on fake devices, encrypted settings store, debug log, GitHub Actions signed build + Release, **in-app updater**. Needs: signing key in GitHub secrets.
+1. ✅ **Foundations** (released 0.1.103): project skeleton, Nook theme and icon, Home with tiles on fake devices, encrypted settings store, debug log, GitHub Actions signed build + Release, **in-app updater**. Needs: signing key in GitHub secrets.
 2. **WiZ bulb:** discover, on/off, brightness, white temperature, colour, presets.
 3. **Tapo P110 / Geyser:** TP-Link login, discover, on/off, live watts, on-plug countdown timer + 60 min safety cap, energy + ₹ cost.
 4. **Google TV:** pairing code, real on/off, Now playing, D-pad, volume, keyboard, app shortcuts.
