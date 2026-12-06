@@ -49,7 +49,8 @@ fun NookNavHost(container: AppContainer) {
             SettingsViewModel(container.updates, container.fakeDevices, container.log, container.settings, container.setupStatus)
         }
     }
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+    // Once each time the app comes to the foreground; no polling.
+    LifecycleEventEffect(Lifecycle.Event.ON_START) {
         container.scope.launch { container.devices.refresh() }
     }
     NavHost(

@@ -119,6 +119,22 @@ class TvDriverTest {
         assertFalse(r.tv()!!.on)
     }
 
+    @Test fun reachableFollowsTheLastContact() = runTest {
+        var up = false
+        val r = rig { if (up) FakeConnection(tvOn) else throw TvUnreachableException("down") }
+        assertTrue(r.tv()!!.reachable) // nothing has been tried yet
+        r.driver.refresh()
+        runCurrent()
+        assertFalse(r.tv()!!.reachable)
+        assertTrue(r.driver.execute("tv", DeviceCommand.TvKey(TvKey.OK)).isFailure)
+        assertFalse(r.tv()!!.reachable)
+        up = true
+        r.driver.refresh()
+        runCurrent()
+        assertTrue(r.tv()!!.reachable)
+        assertTrue(r.tv()!!.on)
+    }
+
     @Test fun rediscoversAfterAddressChange() = runTest {
         val conn = FakeConnection(tvOn)
         val r = rig { host -> if (host == "10.0.0.5") throw TvUnreachableException("moved") else conn }

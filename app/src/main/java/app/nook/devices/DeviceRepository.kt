@@ -18,6 +18,9 @@ interface DeviceRepository {
     /** Re-reads device state; called when the app comes to the front. */
     suspend fun refresh() = Unit
 
+    /** Re-reads just one device (detail screens, widget and Quick Settings tiles). */
+    suspend fun refresh(id: DeviceId) = refresh()
+
     /** Explicit power command; only for devices where [Device.hasPower] is true. */
     suspend fun setPower(id: DeviceId, on: Boolean): Result<Unit> = execute(id, DeviceCommand.SetPower(on))
 

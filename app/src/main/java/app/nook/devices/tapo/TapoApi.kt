@@ -175,8 +175,23 @@ class TapoApi(private val link: TapoLink, private val clock: () -> Long = System
         link.call(
             "set_auto_off_config",
             buildJsonObject {
-                put("enable", minutes != null)
+                // Never disabled: with no chosen countdown the plug keeps the safety cap.
+                put("enable", true)
                 put("delay_min", minutes ?: TapoMath.SAFETY_CAP_MINUTES)
+            },
+        )
+    }
+
+    /**
+     * Safety cap on the plug itself: its auto-off config (`enable`, `delay_min` = 60). This runs on
+     * the plug whenever it is switched on, so it also covers the physical button and the Tapo app.
+     */
+    suspend fun setSafetyCap() {
+        link.call(
+            "set_auto_off_config",
+            buildJsonObject {
+                put("enable", true)
+                put("delay_min", TapoMath.SAFETY_CAP_MINUTES)
             },
         )
     }

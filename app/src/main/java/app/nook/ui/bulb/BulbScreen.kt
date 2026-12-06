@@ -51,6 +51,8 @@ fun BulbScreen(deviceId: String, container: AppContainer, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     var message by remember { mutableStateOf<String?>(null) }
 
+    LaunchedEffect(deviceId) { container.devices.refresh(deviceId) }
+
     BulbContent(
         bulb = bulb,
         offWifi = offWifi,

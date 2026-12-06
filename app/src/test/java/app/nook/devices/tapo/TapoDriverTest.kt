@@ -13,6 +13,10 @@ import app.nook.store.AesGcmCipher
 import app.nook.store.BrandSecrets
 import app.nook.store.SecretStore
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -41,6 +45,9 @@ private class FakePlug(val mac: String = "AA-BB-CC-DD-EE-FF", var on: Boolean = 
     val calls = mutableListOf<String>()
     val rules = mutableListOf<JsonObject>()
     var failAdd = false
+    var failAutoOff = false
+    /** Last `set_auto_off_config` the plug accepted: (enable, delay_min). */
+    var autoOff: Pair<Boolean, Int>? = null
     private var nextId = 1
 
     fun handle(method: String, params: JsonObject?): JsonObject? {
@@ -77,6 +84,11 @@ private class FakePlug(val mac: String = "AA-BB-CC-DD-EE-FF", var on: Boolean = 
             "remove_countdown_rule" -> {
                 val id = params!!["id"]!!.jsonPrimitive.contentOrNull
                 rules.removeAll { it["id"]!!.jsonPrimitive.contentOrNull == id }
+                null
+            }
+            "set_auto_off_config" -> {
+                if (failAutoOff) throw TapoDeviceError(-1002, method)
+                autoOff = params!!["enable"]!!.jsonPrimitive.booleanOrNull!! to params["delay_min"]!!.jsonPrimitive.content.toInt()
                 null
             }
             else -> throw TapoDeviceError(-1002, method)
@@ -143,6 +155,63 @@ class TapoDriverTest {
         assertEquals(1850.0, p.watts!!, 1e-9)
         assertEquals(1.234, p.todayKwh!!, 1e-9)
         assertEquals(now + 3_600_000L, p.countdownEndsAt)
+    }
+
+    @Test fun turnOnAlsoSetsThePlugsOwnAutoOff() = runTest {
+        val h = harness()
+        h.started(backgroundScope)
+        plug.autoOff = null
+        assertTrue(h.driver.execute("tapo-aabbccddeeff", DeviceCommand.SetPower(true)).isSuccess)
+        assertEquals(true to 60, plug.autoOff)
+        assertEquals(listOf(60), plug.ruleMinutes())
+    }
+
+    @Test fun addedPlugGetsTheAutoOffCapRightAway() = runTest {
+        val h = harness()
+        h.started(backgroundScope)
+        withContext(Dispatchers.Default) { withTimeout(10_000) { while (plug.autoOff == null) delay(10) } }
+        assertEquals(true to 60, plug.autoOff)
+        assertFalse(plug.on)
+    }
+
+    @Test fun autoOffFailureIsNotFatal() = runTest {
+        val h = harness()
+        h.started(backgroundScope)
+        plug.failAutoOff = true
+        assertTrue(h.driver.execute("tapo-aabbccddeeff", DeviceCommand.SetPower(true)).isSuccess)
+        assertTrue(plug.on)
+        assertEquals(listOf(60), plug.ruleMinutes())
+    }
+
+    @Test fun reachableFollowsTheLastContact() = runTest {
+        val h = harness()
+        h.started(backgroundScope)
+        assertTrue((h.driver.devices.value.single() as Device.Plug).reachable)
+
+        reachable.remove("10.0.0.6")
+        h.driver.refresh("tapo-aabbccddeeff")
+        assertFalse((h.driver.devices.value.single() as Device.Plug).reachable)
+
+        reachable.add("10.0.0.6")
+        h.driver.refresh("tapo-aabbccddeeff")
+        assertTrue((h.driver.devices.value.single() as Device.Plug).reachable)
+    }
+
+    @Test fun failedCommandMarksPlugUnreachable() = runTest {
+        val h = harness()
+        h.started(backgroundScope)
+        reachable.remove("10.0.0.6")
+        assertTrue(h.driver.execute("tapo-aabbccddeeff", DeviceCommand.SetPower(true)).isFailure)
+        assertFalse((h.driver.devices.value.single() as Device.Plug).reachable)
+    }
+
+    @Test fun refreshOneDeviceUpdatesThatPlug() = runTest {
+        val h = harness()
+        h.started(backgroundScope)
+        plug.on = true
+        h.driver.refresh("tapo-aabbccddeeff")
+        assertTrue((h.driver.devices.value.single() as Device.Plug).on)
+        h.driver.refresh("unknown")
     }
 
     @Test fun chosenDurationIsStoredWhileOffAndUsedAtTurnOn() = runTest {

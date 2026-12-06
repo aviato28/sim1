@@ -25,4 +25,5 @@ class SwitchingDeviceRepository(
     override suspend fun toggle(id: DeviceId) = active.toggle(id)
     override suspend fun execute(id: DeviceId, command: DeviceCommand) = active.execute(id, command)
     override suspend fun refresh() = active.refresh()
+    override suspend fun refresh(id: DeviceId) = active.refresh(id)
 }

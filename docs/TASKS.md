@@ -77,7 +77,7 @@ Each step ends with a release the user installs through the in-app updater and t
 2. **WiZ bulb:** discover, on/off, brightness, white temperature, colour, presets.
 3. **Tapo P110 / Geyser:** TP-Link login, discover, on/off, live watts, on-plug countdown timer + 60 min safety cap, energy + ₹ cost.
 4. **Google TV:** pairing code, real on/off, Now playing, D-pad, volume, keyboard, app shortcuts.
-5. **Widget + Quick Settings tiles:** home-screen widget (required) with tiles; QS tiles for Geyser, TV power, Fan.
+5. **Widget + Quick Settings tiles:** home-screen widget (required) with tiles; QS tiles for Geyser, TV power, Bedside bulb (Fan joins with step 6).
 6. **HomeMate via Tuya:** guided Tuya developer setup, account link, list remotes, local-first control, fan (speeds, safe off) and LEDs (on/off), TV power fallback.
 7. **TV debugging-port link** (optional extra on top of the TV Remote driver; same access Afterglow uses). Nook connects to the TV's debugging port 5555 on the home Wi-Fi (dadb; USB debugging on, "Always allow" Nook's key once on the TV; key stored encrypted on the phone).
    - **Exact off:** `KEYCODE_SLEEP` (only ever turns the TV off). Used by All off and Movie.

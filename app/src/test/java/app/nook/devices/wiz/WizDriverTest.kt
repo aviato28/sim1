@@ -184,6 +184,41 @@ class WizDriverTest {
         assertEquals(SetupStatus.NOT_SET_UP, status.of(Brand.WIZ).value)
     }
 
+    @Test fun reachableFollowsTheLastRefreshOrCommand() = runTest {
+        val t = FakeWizTransport()
+        val (driver, registry, _) = fixture(t)
+        registry.upsert(cfg)
+        driver.start(backgroundScope)
+        awaitCount(driver, 1)
+        driver.refresh(cfg.id)
+        assertTrue((driver.devices.value.single() as Device.Bulb).reachable)
+
+        t.ip = null // bulb vanishes from the network
+        driver.refresh(cfg.id)
+        assertEquals(false, (driver.devices.value.single() as Device.Bulb).reachable)
+
+        t.ip = "10.0.0.5"
+        driver.refresh(cfg.id)
+        assertTrue((driver.devices.value.single() as Device.Bulb).reachable)
+
+        t.ip = null
+        assertTrue(driver.execute(cfg.id, DeviceCommand.SetPower(false)).isFailure)
+        assertEquals(false, (driver.devices.value.single() as Device.Bulb).reachable)
+        t.ip = "10.0.0.5"
+        assertTrue(driver.execute(cfg.id, DeviceCommand.SetPower(false)).isSuccess)
+        assertTrue((driver.devices.value.single() as Device.Bulb).reachable)
+    }
+
+    @Test fun offWifiMarksBulbUnreachable() = runTest {
+        val t = FakeWizTransport(wifi = false)
+        val (driver, registry, _) = fixture(t)
+        registry.upsert(cfg)
+        driver.start(backgroundScope)
+        awaitCount(driver, 1)
+        driver.refresh()
+        assertEquals(false, (driver.devices.value.single() as Device.Bulb).reachable)
+    }
+
     @Test fun paramsMapping() {
         assertEquals(mapOf("state" to true, "r" to 255, "g" to 0, "b" to 0), WizDriver.paramsFor(DeviceCommand.SetColor(300, -1, 0)))
         assertNull(WizDriver.paramsFor(DeviceCommand.SetScene("abc")))

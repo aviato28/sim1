@@ -58,6 +58,7 @@ class TvDriver(
     private var scope: CoroutineScope? = null
     private var configured: ConfiguredDevice? = null
     private var live = TvLiveState()
+    private var reachable = true
     private var connection: RemoteConnection? = null
     private var stateJob: Job? = null
     private var idleJob: Job? = null
@@ -70,7 +71,10 @@ class TvDriver(
         own.launch {
             registry.observe(Brand.GOOGLE_TV).collect { list ->
                 val cfg = list.firstOrNull()
-                if (cfg?.id != configured?.id) closeConnection()
+                if (cfg?.id != configured?.id) {
+                    closeConnection()
+                    reachable = true
+                }
                 configured = cfg
                 if (cfg != null) setupStatus.set(Brand.GOOGLE_TV, TvSetup.PAIRED) else setupStatus.set(Brand.GOOGLE_TV, SetupStatus.NOT_SET_UP)
                 if (cfg == null) live = TvLiveState()
@@ -94,6 +98,7 @@ class TvDriver(
             throw e
         } catch (e: Exception) {
             log.log(TAG, "refresh: ${e.javaClass.simpleName}: ${e.message}")
+            if (reachable) markUnreachable()
         }
     }
 
@@ -107,6 +112,7 @@ class TvDriver(
             throw e
         } catch (e: Exception) {
             log.log(TAG, "${command.javaClass.simpleName} failed: ${e.javaClass.simpleName}: ${e.message}")
+            if (e is IOException && reachable) markUnreachable()
             Result.failure(if (e is IOException) FriendlyDeviceException("Couldn't reach the TV.") else e)
         }
     }
@@ -179,6 +185,10 @@ class TvDriver(
             c
         }
         attach(opened)
+        if (!reachable) {
+            reachable = true
+            publish()
+        }
         opened
     }
 
@@ -199,6 +209,7 @@ class TvDriver(
     }
 
     private fun markUnreachable() {
+        reachable = false
         live = TvLiveState(on = false)
         publish()
     }
@@ -237,6 +248,7 @@ class TvDriver(
                     volume = live.volume,
                     maxVolume = live.maxVolume,
                     muted = live.muted,
+                    reachable = reachable,
                 ),
             )
         }

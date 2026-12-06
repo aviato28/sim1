@@ -110,6 +110,7 @@ dependencies {
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
+    implementation(libs.glance.appwidget)
     implementation(libs.okhttp)
     implementation(libs.protobuf.javalite)
     debugImplementation(libs.androidx.compose.ui.tooling)

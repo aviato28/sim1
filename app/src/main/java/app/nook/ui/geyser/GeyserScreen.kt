@@ -75,6 +75,8 @@ fun GeyserScreen(deviceId: String, container: AppContainer, onBack: () -> Unit) 
             delay(15_000)
         }
     }
+    LaunchedEffect(deviceId) { container.devices.refresh(deviceId) }
+
     // Live watts: only while this screen is in front and the plug is on.
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(plug?.on) {
@@ -82,7 +84,7 @@ fun GeyserScreen(deviceId: String, container: AppContainer, onBack: () -> Unit) 
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (isActive) {
                 delay(LIVE_REFRESH_MS)
-                container.devices.refresh()
+                container.devices.refresh(deviceId)
             }
         }
     }
@@ -157,7 +159,7 @@ fun GeyserContent(
         Text("Turn off after", style = MaterialTheme.typography.titleMedium, color = NookColors.Text, modifier = Modifier.padding(top = 20.dp))
         ChipRow(TapoMath.DURATIONS, minutes, onPick, modifier = Modifier.padding(top = 10.dp), label = { "$it min" })
         InfoNote(
-            "Turns itself off after 60 min for safety. The timer runs on the plug, so it works even if your phone is off.",
+            "The plug itself switches off after 60 min at most, even if you turn it on with its button or the Tapo app, and even if your phone is off.",
             modifier = Modifier.padding(top = 16.dp),
         )
     }

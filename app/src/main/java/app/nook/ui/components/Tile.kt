@@ -24,6 +24,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
@@ -52,6 +53,8 @@ fun DeviceTile(
     /** When set, a chevron button opens the device's detail screen (the tile itself stays a toggle). */
     onDetails: (() -> Unit)? = null,
     detailsLabel: String = "Details",
+    /** False greys the whole tile (the device couldn't be reached); tapping still tries again. */
+    reachable: Boolean = true,
 ) {
     val background = if (on) tint.copy(alpha = 0.16f).compositeOver(NookColors.Surface) else NookColors.Surface
     val border = if (on) BorderStroke(1.dp, tint.copy(alpha = 0.55f)) else BorderStroke(1.dp, NookColors.Hairline)
@@ -59,6 +62,7 @@ fun DeviceTile(
     Column(
         modifier = modifier
             .heightIn(min = 128.dp)
+            .then(if (reachable) Modifier else Modifier.alpha(0.5f))
             .then(glow)
             .background(background, TileShape)
             .border(border, TileShape)

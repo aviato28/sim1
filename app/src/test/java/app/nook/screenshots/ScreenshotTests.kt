@@ -31,7 +31,12 @@ import androidx.compose.ui.unit.dp
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.test.core.app.ApplicationProvider
 import app.nook.R
+import app.nook.devices.Device
+import app.nook.devices.DeviceRepository
 import app.nook.devices.fake.FakeDeviceRepository
+import app.nook.devices.withReachable
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import app.nook.log.DebugLog
 import app.nook.store.SettingsStore
 import app.nook.ui.home.HomeScreen
@@ -119,6 +124,19 @@ class ScreenshotTests {
         rule.setContent { NookTheme { HomeScreen(homeVm(null), onOpenSettings = {}) } }
         settle()
         shot("home_default")
+    }
+
+    @Test fun home_unreachable_device() {
+        val base = FakeDeviceRepository(latencyMillis = 0L..0L)
+        val repo = object : DeviceRepository by base {
+            override val devices: StateFlow<List<Device>> = MutableStateFlow(
+                base.devices.value.map { if (it.id == FakeDeviceRepository.TV) it.withReachable(false) else it },
+            )
+        }
+        rule.setContent { NookTheme { HomeScreen(HomeViewModel(repo, null, log), onOpenSettings = {}) } }
+        settle()
+        rule.onNodeWithText("Couldn't reach").assertExists()
+        shot("home_unreachable_device")
     }
 
     @Test fun home_update_available() {

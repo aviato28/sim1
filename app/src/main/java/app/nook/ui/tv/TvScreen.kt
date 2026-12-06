@@ -82,7 +82,7 @@ fun TvScreen(deviceId: String, container: AppContainer, onBack: () -> Unit) {
     var message by remember { mutableStateOf<String?>(null) }
 
     // Open the connection while the screen is in use (the driver closes it after a minute idle).
-    LaunchedEffect(deviceId) { container.devices.refresh() }
+    LaunchedEffect(deviceId) { container.devices.refresh(deviceId) }
 
     fun run(command: DeviceCommand) {
         scope.launch {

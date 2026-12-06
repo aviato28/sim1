@@ -75,6 +75,16 @@ class FakeDeviceRepository(
         }
     }
 
+    /** A plug that switches on draws power and starts its safety timer; switching off clears both. */
+    private fun Device.settled(next: Device): Device {
+        if (this !is Device.Plug || next !is Device.Plug || on == next.on) return next
+        return if (next.on) {
+            next.copy(watts = FAKE_GEYSER_WATTS, countdownEndsAt = next.countdownEndsAt ?: (System.currentTimeMillis() + 60 * 60_000L))
+        } else {
+            next.copy(watts = 0.0, countdownEndsAt = null)
+        }
+    }
+
     private fun Device.maxVolumeOf() = (this as? Device.Tv)?.maxVolume ?: 100
 
     private suspend fun apply(id: DeviceId, change: (Device) -> Device?): Result<Unit> {
@@ -90,7 +100,7 @@ class FakeDeviceRepository(
         _devices.update { list ->
             list.map { current ->
                 if (current.id != id) return@map current
-                change(current) ?: current.also { supported = false }
+                change(current)?.let { current.settled(it) } ?: current.also { supported = false }
             }
         }
         return if (supported) Result.success(Unit)
@@ -103,10 +113,11 @@ class FakeDeviceRepository(
         const val TV = "tv"
         const val FAN = "fan"
         const val TV_BACKLIGHT = "tv-backlight"
+        private const val FAKE_GEYSER_WATTS = 1850.0
 
         fun initialDevices(): List<Device> = listOf(
             Device.Bulb(BULB, "Bedside bulb", BEDROOM, on = true, brightness = 80),
-            Device.Plug(GEYSER, "Geyser", BEDROOM, on = false),
+            Device.Plug(GEYSER, "Geyser", BEDROOM, on = false, watts = 0.0, todayKwh = 1.2, monthKwh = 38.5),
             Device.Tv(TV, "TV", BEDROOM, on = true, currentApp = "YouTube", currentAppPackage = "com.google.android.youtube.tv", volume = 20, maxVolume = 60, muted = false),
             Device.IrFan(FAN, "Fan", BEDROOM, lastSent = "Speed 3"),
             Device.IrLights(TV_BACKLIGHT, "TV backlight", BEDROOM, lastSent = "On"),

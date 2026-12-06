@@ -51,6 +51,7 @@ class WizDriver internal constructor(
     private val lock = Any()
     private var configured: List<ConfiguredDevice> = emptyList()
     private val pilots = HashMap<DeviceId, WizPilot>()
+    private val unreachable = HashSet<DeviceId>()
     private val commandMutex = Mutex()
     private var job: Job? = null
     private var scope: CoroutineScope? = null
@@ -63,6 +64,7 @@ class WizDriver internal constructor(
                 val fresh = synchronized(lock) {
                     configured = list
                     pilots.keys.retainAll(list.map { it.id }.toSet())
+                    unreachable.retainAll(list.map { it.id }.toSet())
                     list.filter { it.id !in pilots }
                 }
                 publish()
@@ -84,6 +86,11 @@ class WizDriver internal constructor(
         list.forEach { cfg -> try { refreshOne(cfg) } catch (e: CancellationException) { throw e } catch (_: Exception) { } }
     }
 
+    override suspend fun refresh(deviceId: DeviceId) {
+        val cfg = synchronized(lock) { configured.firstOrNull { it.id == deviceId } } ?: return
+        try { refreshOne(cfg) } catch (e: CancellationException) { throw e } catch (_: Exception) { }
+    }
+
     override suspend fun execute(deviceId: DeviceId, command: DeviceCommand): Result<Unit> {
         val cfg = synchronized(lock) { configured.firstOrNull { it.id == deviceId } }
             ?: return Result.failure(IllegalArgumentException("Unknown device $deviceId"))
@@ -93,7 +100,10 @@ class WizDriver internal constructor(
     }
 
     private suspend fun run(cfg: ConfiguredDevice, command: DeviceCommand, params: Map<String, Any>): Result<Unit> {
-        if (!client.onWifi()) return Result.failure(FriendlyDeviceException("Not on home Wi-Fi"))
+        if (!client.onWifi()) {
+            setReachable(cfg.id, false)
+            return Result.failure(FriendlyDeviceException("Not on home Wi-Fi"))
+        }
         var ip = cfg.lastKnownIp
         var sent: Result<Unit> = if (ip != null) client.setPilot(ip, params) else Result.failure(WizTimeoutException())
         if (sent.exceptionOrNull() is WizTimeoutException) {
@@ -106,10 +116,14 @@ class WizDriver internal constructor(
         }
         sent.onFailure { e ->
             log.log(TAG, "${command::class.simpleName} failed for ${WizProtocol.maskMac(cfg.hardwareId)}: ${e.message}")
+            setReachable(cfg.id, false)
             return Result.failure(if (e is WizTimeoutException) DeviceUnreachableException(cfg.name) else e)
         }
         // Optimistic, then confirm with the bulb's own report (best effort).
-        synchronized(lock) { pilots[cfg.id] = applyOptimistic(pilots[cfg.id], command) }
+        synchronized(lock) {
+            pilots[cfg.id] = applyOptimistic(pilots[cfg.id], command)
+            unreachable.remove(cfg.id)
+        }
         publish()
         client.getPilot(ip!!).onSuccess { p ->
             synchronized(lock) { pilots[cfg.id] = p }
@@ -121,6 +135,7 @@ class WizDriver internal constructor(
     private suspend fun refreshOne(cfg: ConfiguredDevice) {
         if (!client.onWifi()) {
             log.log(TAG, "refresh skipped (no Wi-Fi)")
+            setReachable(cfg.id, false)
             return
         }
         val ip = cfg.lastKnownIp
@@ -131,9 +146,13 @@ class WizDriver internal constructor(
         }
         if (pilot == null) {
             log.log(TAG, "bulb ${WizProtocol.maskMac(cfg.hardwareId)} unreachable")
+            setReachable(cfg.id, false)
             return
         }
-        synchronized(lock) { pilots[cfg.id] = pilot }
+        synchronized(lock) {
+            pilots[cfg.id] = pilot
+            unreachable.remove(cfg.id)
+        }
         publish()
     }
 
@@ -153,8 +172,13 @@ class WizDriver internal constructor(
         return found.ip
     }
 
+    private fun setReachable(id: DeviceId, reachable: Boolean) {
+        val changed = synchronized(lock) { if (reachable) unreachable.remove(id) else unreachable.add(id) }
+        if (changed) publish()
+    }
+
     private fun publish() {
-        val list = synchronized(lock) { configured.map { toDevice(it, pilots[it.id]) } }
+        val list = synchronized(lock) { configured.map { toDevice(it, pilots[it.id], it.id !in unreachable) } }
         _devices.value = list
     }
 
@@ -190,7 +214,7 @@ class WizDriver internal constructor(
             }
         }
 
-        internal fun toDevice(cfg: ConfiguredDevice, pilot: WizPilot?): Device.Bulb {
+        internal fun toDevice(cfg: ConfiguredDevice, pilot: WizPilot?, reachable: Boolean = true): Device.Bulb {
             val light: BulbLight = pilot?.light ?: BulbLight.Temperature(2700)
             return Device.Bulb(
                 id = cfg.id,
@@ -200,6 +224,7 @@ class WizDriver internal constructor(
                 brightness = WizProtocol.fromWizDimming(pilot?.dimming ?: 100),
                 light = light,
                 sceneId = pilot?.sceneId?.toString(),
+                reachable = reachable,
             )
         }
     }

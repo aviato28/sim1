@@ -24,7 +24,9 @@ class CompositeDeviceRepositoryTest {
         var started = 0
         var stopped = 0
         var refreshed = 0
+        val refreshedIds = mutableListOf<DeviceId>()
         override suspend fun refresh() { refreshed++ }
+        override suspend fun refresh(deviceId: DeviceId) { refreshedIds += deviceId }
         override suspend fun execute(deviceId: DeviceId, command: DeviceCommand): Result<Unit> {
             received += deviceId to command
             return Result.success(Unit)
@@ -64,6 +66,32 @@ class CompositeDeviceRepositoryTest {
         assertEquals(listOf("b" to DeviceCommand.SetPower(false), "b" to DeviceCommand.SetBrightness(20)), wiz.received)
         assertEquals(listOf("p" to DeviceCommand.SetPower(true)), tapo.received)
         assertTrue(repo.execute("nope", DeviceCommand.SetPower(true)).isFailure)
+    }
+
+    @Test fun refreshOfOneDeviceGoesOnlyToItsDriver() = runTest(UnconfinedTestDispatcher()) {
+        val tapo = RecordingDriver(Brand.TAPO, listOf(plug))
+        val wiz = RecordingDriver(Brand.WIZ, listOf(bulb))
+        val repo = CompositeDeviceRepository(listOf(wiz, tapo), backgroundScope)
+        repo.refresh("p")
+        assertEquals(listOf("p"), tapo.refreshedIds)
+        assertTrue(wiz.refreshedIds.isEmpty())
+        assertEquals(0, tapo.refreshed + wiz.refreshed)
+        repo.refresh("nope") // unknown ids are ignored
+        assertEquals(listOf("p"), tapo.refreshedIds)
+    }
+
+    @Test fun driverRefreshOfOneDeviceDefaultsToRefreshingAll() = runTest(UnconfinedTestDispatcher()) {
+        var all = 0
+        val driver = object : DeviceDriver {
+            override val brand = Brand.WIZ
+            override val devices: StateFlow<List<Device>> = MutableStateFlow(listOf(bulb))
+            override suspend fun refresh() { all++ }
+            override suspend fun execute(deviceId: DeviceId, command: DeviceCommand) = Result.success(Unit)
+            override fun start(scope: CoroutineScope) = Unit
+            override fun stop() = Unit
+        }
+        CompositeDeviceRepository(listOf(driver), backgroundScope).refresh("b")
+        assertEquals(1, all)
     }
 
     @Test fun pendingIrRejectsWithFriendlyMessage() = runTest(UnconfinedTestDispatcher()) {

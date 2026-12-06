@@ -46,6 +46,7 @@ class TapoDriver internal constructor(
     private var configured: Map<String, ConfiguredDevice> = emptyMap()
     private val conns = HashMap<String, Conn>()
     private val plugs = LinkedHashMap<String, Device.Plug>()
+    private val unreachable = HashSet<String>()
     private var scope: CoroutineScope? = null
     private var job: Job? = null
     private var lastRediscover = 0L
@@ -71,6 +72,7 @@ class TapoDriver internal constructor(
             val newIds = list.map { it.id }.filter { it !in plugs }
             configured = list.associateBy { it.id }
             plugs.keys.retainAll(configured.keys)
+            unreachable.retainAll(configured.keys)
             conns.keys.retainAll(configured.keys)
             list.forEach { d ->
                 plugs[d.id] = (plugs[d.id] ?: Device.Plug(d.id, d.name, d.roomId, on = false)).copy(name = d.name, roomId = d.roomId)
@@ -79,7 +81,13 @@ class TapoDriver internal constructor(
             newIds
         }
         runCatching { service.updateStatus() }
-        fresh.forEach { id -> scope.launch { runCatching { refreshOne(id) } } }
+        fresh.forEach { id ->
+            scope.launch {
+                runCatching { refreshOne(id) }.onFailure { rethrowCancel(it) }
+                // A newly added plug gets the safety cap right away.
+                ensureSafetyCap(id)
+            }
+        }
     }
 
     override suspend fun refresh() {
@@ -87,6 +95,11 @@ class TapoDriver internal constructor(
         coroutineScope {
             ids.map { id -> async { runCatching { refreshOne(id) }.onFailure { rethrowCancel(it) } } }.awaitAll()
         }
+    }
+
+    override suspend fun refresh(deviceId: DeviceId) {
+        if (deviceId !in configured) return
+        runCatching { refreshOne(deviceId) }.onFailure { rethrowCancel(it) }
     }
 
     override suspend fun execute(deviceId: DeviceId, command: DeviceCommand): Result<Unit> {
@@ -116,6 +129,7 @@ class TapoDriver internal constructor(
         val minutes = TapoMath.cappedMinutes(chosenMinutes(id))
         withDevice(id) { api ->
             if (on) {
+                armSafetyCap(api)
                 api.setPower(true)
                 try {
                     api.setCountdown(minutes)
@@ -130,6 +144,27 @@ class TapoDriver internal constructor(
                 api.setPower(false)
                 runCatching { api.setCountdown(null) }
             }
+        }
+    }
+
+    /** Sets the plug's own 60 min auto-off. Failure is logged, never fatal (the countdown still follows). */
+    private suspend fun armSafetyCap(api: TapoApi) {
+        try {
+            api.setSafetyCap()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            log.log(TapoService.TAG, "Couldn't set the plug's own auto-off: ${e.javaClass.simpleName}")
+        }
+    }
+
+    private suspend fun ensureSafetyCap(id: String) {
+        try {
+            withDevice(id) { api -> armSafetyCap(api) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            log.log(TapoService.TAG, "Safety cap not set on a new plug: ${e.javaClass.simpleName}")
         }
     }
 
@@ -190,15 +225,21 @@ class TapoDriver internal constructor(
                     if (TapoMath.normalizeMac(mac) != TapoMath.normalizeMac(dev.hardwareId)) throw WrongPlug()
                     conn.verified = true
                 }
-                return block(conn.api)
+                return block(conn.api).also { setReachable(id, true) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 val network = e is IOException || e is KlapException || e is WrongPlug
-                if (!network || rediscovered) throw if (e is WrongPlug) IOException("Plug not at its last address") else e
+                if (!network || rediscovered) {
+                    if (network) setReachable(id, false)
+                    throw if (e is WrongPlug) IOException("Plug not at its last address") else e
+                }
                 rediscovered = true
                 lock.withLock { conns.remove(id)?.link?.close() }
-                if (!rediscover(dev, creds)) throw IOException("Plug not found on the network")
+                if (!rediscover(dev, creds)) {
+                    setReachable(id, false)
+                    throw IOException("Plug not found on the network")
+                }
             }
         }
     }
@@ -223,8 +264,15 @@ class TapoDriver internal constructor(
         return true
     }
 
+    private suspend fun setReachable(id: String, reachable: Boolean) {
+        lock.withLock {
+            val changed = if (reachable) unreachable.remove(id) else unreachable.add(id)
+            if (changed) publish()
+        }
+    }
+
     private fun publish() {
-        _devices.value = plugs.values.toList()
+        _devices.value = plugs.map { (id, p) -> p.copy(reachable = id !in unreachable) }
     }
 
     private fun rethrowCancel(e: Throwable) {

@@ -57,6 +57,7 @@ import app.nook.ui.theme.WordmarkStyle
 import kotlinx.coroutines.withTimeoutOrNull
 
 private const val UNDO_WINDOW_MILLIS = 5_000L
+private const val UNREACHABLE_STATUS = "Couldn't reach"
 
 @Composable
 fun HomeScreen(
@@ -110,8 +111,9 @@ fun HomeScreen(
                         icon = look.icon,
                         tint = look.tint,
                         name = tile.device.name,
-                        status = if (tile.justSent) "Sent" else tile.device.status(),
-                        on = tile.device.glows,
+                        status = if (tile.justSent) "Sent" else if (!tile.device.reachable) UNREACHABLE_STATUS else tile.device.status(),
+                        on = tile.device.glows && tile.device.reachable,
+                        reachable = tile.device.reachable,
                         badge = if (look.infrared) "IR" else null,
                         onClick = { viewModel.onTileClick(tile.device.id) },
                         onDetails = if (tile.device.hasDetails()) ({ onOpenDevice(tile.device) }) else null,

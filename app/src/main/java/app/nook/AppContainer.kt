@@ -8,7 +8,11 @@ import app.nook.devices.driver.DriverEnv
 import app.nook.devices.driver.SetupStatus
 import app.nook.devices.driver.registeredDrivers
 import app.nook.devices.fake.FakeDeviceRepository
+import app.nook.devices.driver.Brand
 import app.nook.devices.registry.DeviceRegistry
+import app.nook.tiles.TileController
+import app.nook.tiles.TileKind
+import app.nook.widget.WidgetUpdater
 import app.nook.net.LocalNetwork
 import app.nook.store.BrandSecrets
 import app.nook.log.DebugLog
@@ -92,6 +96,29 @@ class AppContainer(context: Context) {
             simulated.collect { sim -> if (sim) realDevices.stop() else realDevices.start() }
         }
     }
+
+    /** Shared by the home-screen widget and the Quick Settings tiles. */
+    val tiles = TileController(
+        repository = devices,
+        configuredKinds = {
+            if (simulated.value) {
+                null
+            } else {
+                registry.all().mapNotNull { d ->
+                    when (d.brand) {
+                        Brand.WIZ -> TileKind.BULB
+                        Brand.TAPO -> TileKind.GEYSER
+                        Brand.GOOGLE_TV -> TileKind.TV
+                        Brand.TUYA_IR -> null
+                    }
+                }.toSet()
+            }
+        },
+    )
+
+    /** Redraws the widget while the process is alive and device state changes (no timers). */
+    @Suppress("unused")
+    private val widgetUpdater = WidgetUpdater(context.applicationContext, devices, scope, log)
 
     val updates = UpdateManager(
         checker = UpdateChecker(

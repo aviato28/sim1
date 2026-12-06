@@ -48,6 +48,9 @@ interface DeviceDriver {
     /** Re-read state (and rediscover by hardware id if the address changed). Called when the app comes to the front. */
     suspend fun refresh()
 
+    /** Re-read only [deviceId]; drivers with several devices override this to avoid touching the others. */
+    suspend fun refresh(deviceId: DeviceId) = refresh()
+
     /** Applies [command] to the device with [deviceId] and completes when the device confirmed it. */
     suspend fun execute(deviceId: DeviceId, command: DeviceCommand): Result<Unit>
 

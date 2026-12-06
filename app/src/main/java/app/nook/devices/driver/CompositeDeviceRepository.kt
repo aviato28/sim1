@@ -55,6 +55,16 @@ class CompositeDeviceRepository(
         }
     }
 
+    override suspend fun refresh(id: DeviceId) {
+        val driver = drivers.firstOrNull { d -> d.devices.value.any { it.id == id } } ?: return
+        try {
+            driver.refresh(id)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+        }
+    }
+
     override suspend fun toggle(id: DeviceId): Result<Unit> {
         val device = devices.value.firstOrNull { it.id == id }
             ?: return Result.failure(IllegalArgumentException("Unknown device $id"))
