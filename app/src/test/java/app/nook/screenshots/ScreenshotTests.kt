@@ -248,4 +248,51 @@ class ScreenshotTests {
         settle()
         shot("geyser_on")
     }
+
+    @Test fun home_night() {
+        rule.setContent { NookTheme(night = true) { HomeScreen(homeVm(null), onOpenSettings = {}) } }
+        settle()
+        shot("home_night")
+    }
+
+    @Test fun bulb_detail_night() {
+        rule.setContent {
+            NookTheme(night = true) {
+                app.nook.ui.bulb.BulbContent(
+                    bulb = app.nook.devices.Device.Bulb("wiz-123456", "Bedside bulb", "bedroom", on = true, brightness = 12),
+                    offWifi = false,
+                    message = null,
+                    onBack = {},
+                    onCommand = {},
+                )
+            }
+        }
+        settle()
+        shot("bulb_detail_night")
+    }
+
+    @Test fun wizard_welcome() {
+        rule.setContent {
+            NookTheme {
+                app.nook.ui.setup.SetupWizardContent(
+                    state = app.nook.ui.setup.WizardState(),
+                    status = null,
+                    onAction = {},
+                    onContinue = {},
+                    onSkip = {},
+                )
+            }
+        }
+        settle()
+        shot("wizard_welcome")
+    }
+
+    @Test fun home_movie() {
+        rule.setContent { NookTheme { HomeScreen(homeVm(null), onOpenSettings = {}) } }
+        settle()
+        rule.onNodeWithText("Movie").performClick()
+        settle()
+        rule.onNodeWithText("Movie on").assertExists()
+        shot("home_movie")
+    }
 }

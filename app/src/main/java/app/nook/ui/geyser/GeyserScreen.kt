@@ -45,7 +45,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
-private val ACCENT = NookColors.Plug
+private val ACCENT get() = NookColors.Plug
 private const val LIVE_REFRESH_MS = 5_000L
 
 @Composable

@@ -27,7 +27,7 @@ val NunitoFamily = FontFamily(
 /** Used for the "Nook" wordmark only. */
 val FrauncesFamily = FontFamily(variable(R.font.fraunces, 600))
 
-val WordmarkStyle = TextStyle(
+val WordmarkStyle: TextStyle get() = TextStyle(
     fontFamily = FrauncesFamily,
     fontWeight = FontWeight.SemiBold,
     color = NookColors.Amber,

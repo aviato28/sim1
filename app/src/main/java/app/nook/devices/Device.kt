@@ -53,6 +53,10 @@ sealed interface Device {
         val currentApp: String? = null,
         /** Android package of the app in front (e.g. "com.google.android.youtube.tv"). */
         val currentAppPackage: String? = null,
+        /** Title of what is playing, when the debugging port is linked and an app has a media session. */
+        val nowPlayingTitle: String? = null,
+        /** True playing, false paused, null unknown. */
+        val playing: Boolean? = null,
         val volume: Int? = null,
         val maxVolume: Int? = null,
         val muted: Boolean? = null,
@@ -67,6 +71,8 @@ sealed interface Device {
         val lastSent: String? = null,
         /** Shown instead of "Last sent" when set (e.g. the driver isn't available yet). */
         val statusNote: String? = null,
+        /** Number of speed keys the fan remote has (0 when unknown / not set up). */
+        val speedCount: Int = 0,
         override val reachable: Boolean = true,
     ) : Device
 

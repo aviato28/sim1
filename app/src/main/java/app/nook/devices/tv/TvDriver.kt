@@ -8,6 +8,7 @@ import app.nook.devices.driver.DeviceDriver
 import app.nook.devices.driver.DriverEnv
 import app.nook.devices.driver.FriendlyDeviceException
 import app.nook.devices.driver.SetupStatus
+import app.nook.devices.driver.TvKey
 import app.nook.devices.registry.ConfiguredDevice
 import app.nook.devices.registry.DeviceRegistry
 import app.nook.log.DebugLog
@@ -40,6 +41,10 @@ class TvDriver(
     private val connector: RemoteConnector,
     private val discovery: TvDiscovery,
     private val idleMs: Long = IDLE_MS,
+    /** Optional extra controls over the TV's debugging port; everything falls back to the remote when absent. */
+    private val adb: TvAdb? = null,
+    /** IR power key through the HomeMate blaster, used only when the TV doesn't answer on the network. */
+    private val irPower: () -> app.nook.devices.driver.IrTvPower? = { null },
 ) : DeviceDriver {
 
     constructor(env: DriverEnv) : this(
@@ -48,6 +53,8 @@ class TvDriver(
         setupStatus = env.setupStatus,
         connector = TlsRemoteConnector(TvIdentityStore(env.secrets)::get, env.scope),
         discovery = NsdTvDiscovery(env.context, env.network),
+        adb = TvAdb(env.registry, DadbConnector.create(env.context, env.secrets), env.log),
+        irPower = { env.irTvPower },
     )
 
     override val brand = Brand.GOOGLE_TV
@@ -59,6 +66,7 @@ class TvDriver(
     private var configured: ConfiguredDevice? = null
     private var live = TvLiveState()
     private var reachable = true
+    private var nowPlaying: NowPlaying? = null
     private var connection: RemoteConnection? = null
     private var stateJob: Job? = null
     private var idleJob: Job? = null
@@ -75,6 +83,7 @@ class TvDriver(
                     closeConnection()
                     reachable = true
                 }
+                if (cfg == null || !TvAdb.isLinked(cfg)) nowPlaying = null
                 configured = cfg
                 if (cfg != null) setupStatus.set(Brand.GOOGLE_TV, TvSetup.PAIRED) else setupStatus.set(Brand.GOOGLE_TV, SetupStatus.NOT_SET_UP)
                 if (cfg == null) live = TvLiveState()
@@ -94,6 +103,7 @@ class TvDriver(
         try {
             ensureConnection()
             touch()
+            fetchNowPlaying()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -119,34 +129,94 @@ class TvDriver(
 
     private suspend fun run(cfg: ConfiguredDevice, command: DeviceCommand) {
         when (command) {
-            is DeviceCommand.SetPower -> setPower(command.on)
+            is DeviceCommand.SetPower -> setPower(cfg, command.on)
             is DeviceCommand.TvKey -> {
                 val c = ensureConnection()
                 c.sendKey(TvKeyCodes.of(command.key))
             }
             is DeviceCommand.TvVolume -> setVolume(command.level)
-            is DeviceCommand.TvLaunchApp -> {
-                val link = TvApps.launchLink(command.appId, cfg.extra[TvApps.EXTRA_PENUMBRA_PACKAGE])
-                ensureConnection().launch(link)
-            }
+            is DeviceCommand.TvLaunchApp -> launchApp(cfg, command.appId)
             is DeviceCommand.TvText -> {
                 if (command.text.isEmpty()) throw FriendlyDeviceException("Nothing to type.")
-                ensureConnection().sendText(command.text)
+                typeText(cfg, command.text)
             }
             else -> throw FriendlyDeviceException("The TV can't do that.")
         }
         touch()
+        if ((command is DeviceCommand.TvKey && command.key == TvKey.PLAY_PAUSE) || command is DeviceCommand.TvLaunchApp) {
+            fetchNowPlaying(delayMs = NOW_PLAYING_SETTLE_MS)
+        }
     }
 
-    private suspend fun setPower(on: Boolean) {
+    /** The debugging port when it is linked, else null: the extra controls are used only when linked. */
+    private fun linkedAdb(cfg: ConfiguredDevice): TvAdb? = adb?.takeIf { TvAdb.isLinked(cfg) }
+
+    /** Runs [block] on the debugging port if linked; true when it worked, false (silently) when it didn't or isn't linked. */
+    private suspend fun viaAdb(cfg: ConfiguredDevice, what: String, block: suspend (TvAdb) -> Unit): Boolean {
+        val a = linkedAdb(cfg) ?: return false
+        return try {
+            block(a)
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            log.log(TAG, "adb $what failed, using the remote: ${e.message}")
+            false
+        }
+    }
+
+    private suspend fun launchApp(cfg: ConfiguredDevice, appId: String) {
+        val learned = cfg.extra[TvApps.EXTRA_PENUMBRA_PACKAGE]
+        val pkg = when {
+            appId == TvApps.PENUMBRA -> learned
+            "://" !in appId && AdbWhitelist.PackageName.matches(appId) -> appId
+            else -> null
+        }
+        if (pkg != null && viaAdb(cfg, "launch") { it.launch(pkg) }) return
+        ensureConnection().launch(TvApps.launchLink(appId, learned))
+    }
+
+    private suspend fun typeText(cfg: ConfiguredDevice, text: String) {
+        if (TvTyping.canType(text) && viaAdb(cfg, "type") { it.type(text) }) return
+        ensureConnection().sendText(text)
+    }
+
+    /** Reads what is playing (once, not polled) when linked; failures just mean "unknown". */
+    private fun fetchNowPlaying(delayMs: Long = 0) {
+        val cfg = configured ?: return
+        val a = linkedAdb(cfg) ?: return
+        scope?.launch {
+            if (delayMs > 0) delay(delayMs)
+            nowPlaying = try {
+                withTimeoutOrNull(NOW_PLAYING_TIMEOUT_MS) { a.nowPlaying() }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                log.log(TAG, "now playing: ${e.message}")
+                null
+            }
+            publish()
+        }
+    }
+
+    private suspend fun setPower(cfg: ConfiguredDevice, on: Boolean) {
         val c = try {
             ensureConnection()
         } catch (e: TvUnreachableException) {
             // A TV that doesn't answer is off (or asleep): "off" is already true.
             if (!on) return
-            throw FriendlyDeviceException("TV is off or unreachable. IR power comes in a later update.")
+            // Unreachable means off, so the IR toggle can only turn it on here.
+            val ir = irPower() ?: throw FriendlyDeviceException("TV is off. Set up HomeMate in Settings to turn it on from Nook.")
+            ir.sendTvPower().getOrElse { e ->
+                throw FriendlyDeviceException("Couldn't send TV power through HomeMate: ${e.message}")
+            }
+            log.log(TAG, "TV unreachable: sent IR power")
+            return
         }
-        if (c.state.value.on != on) c.sendKey(TvKeyCodes.POWER)
+        if (c.state.value.on == on) return
+        // Sleep is exact (power is a toggle), so prefer it when the debugging port is linked.
+        if (!on && viaAdb(cfg, "sleep") { it.sleep() }) return
+        c.sendKey(TvKeyCodes.POWER)
     }
 
     private suspend fun setVolume(level: Int) {
@@ -202,8 +272,10 @@ class TvDriver(
         connection = c
         stateJob = scope?.launch {
             c.state.collect {
+                val changed = it.on == true && (live.on != true || it.appPackage != live.appPackage)
                 live = it
                 publish()
+                if (changed) fetchNowPlaying()
             }
         }
     }
@@ -245,6 +317,8 @@ class TvDriver(
                     on = live.on == true,
                     currentApp = if (live.on == true) TvApps.appName(live.appPackage, cfg.extra[TvApps.EXTRA_PENUMBRA_PACKAGE]) else null,
                     currentAppPackage = if (live.on == true) live.appPackage else null,
+                    nowPlayingTitle = if (live.on == true) nowPlaying?.title else null,
+                    playing = if (live.on == true) nowPlaying?.playing else null,
                     volume = live.volume,
                     maxVolume = live.maxVolume,
                     muted = live.muted,
@@ -260,6 +334,8 @@ class TvDriver(
         const val EXTRA_PIN = "pin"
         const val IDLE_MS = 60_000L
         private const val TAG = "tv"
+        private const val NOW_PLAYING_TIMEOUT_MS = 8_000L
+        private const val NOW_PLAYING_SETTLE_MS = 1_500L
         private const val MAX_VOLUME_PRESSES = 40
         private const val VOLUME_PRESS_GAP_MS = 60L
     }

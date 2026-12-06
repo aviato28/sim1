@@ -8,6 +8,7 @@ import app.nook.update.UpdateManager
 import app.nook.devices.driver.Brand
 import app.nook.devices.driver.SetupStatus
 import app.nook.store.SettingsStore
+import app.nook.ui.theme.NightSetting
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
@@ -44,6 +45,15 @@ class SettingsViewModel(
     val useSimulatedDevices: StateFlow<Boolean> =
         (settings?.useSimulatedDevices ?: flowOf(BuildConfig.DEBUG_TOOLS))
             .stateIn(viewModelScope, SharingStarted.Eagerly, BuildConfig.DEBUG_TOOLS)
+
+    val nightSetting: StateFlow<NightSetting> =
+        (settings?.nightSetting ?: flowOf(NightSetting.AUTO))
+            .stateIn(viewModelScope, SharingStarted.Eagerly, NightSetting.AUTO)
+
+    fun setNightSetting(setting: NightSetting) {
+        log.log("settings", "Night mode: ${setting.key}")
+        settings?.let { viewModelScope.launch { it.setNightSetting(setting) } }
+    }
 
     fun setElectricityRate(rate: Double) {
         log.log("settings", "Electricity rate: $rate")

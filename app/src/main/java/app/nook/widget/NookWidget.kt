@@ -49,7 +49,11 @@ import app.nook.R
 import app.nook.tiles.TileInfo
 import app.nook.tiles.TileKind
 import app.nook.tiles.TileState
+import app.nook.ui.theme.NightSchedule
+import app.nook.ui.theme.NightState
 import app.nook.ui.theme.NookColors
+import kotlinx.coroutines.flow.first
+import java.time.LocalTime
 
 /**
  * Home-screen widget: a warm dark card with the four device tiles (2x2, or one row when resized
@@ -62,6 +66,8 @@ class NookWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val container = (context.applicationContext as NookApp).container
         val tiles = container.tiles.infos()
+        // Follow night mode when drawn (same rule as the app: setting + local time).
+        NightState.night = NightSchedule.isNight(container.settings.nightSetting.first(), LocalTime.now())
         provideContent { GlanceTheme { WidgetContent(tiles) } }
     }
 
@@ -76,7 +82,7 @@ class NookWidget : GlanceAppWidget() {
 
 internal val KindKey = ActionParameters.Key<String>("kind")
 
-private val CardColor = NookColors.Ground
+private val CardColor get() = NookColors.Ground
 private val CardShape = 28.dp
 
 @Composable

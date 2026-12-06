@@ -18,7 +18,13 @@ import androidx.navigation.navArgument
 import app.nook.devices.Device
 import app.nook.ui.bulb.BulbScreen
 import app.nook.ui.geyser.GeyserScreen
+import app.nook.ui.setup.SetupWizardScreen
 import app.nook.ui.setup.TapoSetupScreen
+import app.nook.ui.setup.WizardRoutes
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.flow.first
+import app.nook.ui.setup.TuyaSetupScreen
 import app.nook.ui.setup.TvSetupScreen
 import app.nook.ui.setup.WizSetupScreen
 import app.nook.ui.tv.TvScreen
@@ -29,6 +35,7 @@ import app.nook.ui.settings.SettingsScreen
 import app.nook.ui.settings.SettingsViewModel
 import app.nook.ui.theme.NookColors
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 
 private const val HOME = "home"
 private const val SETTINGS = "settings"
@@ -39,6 +46,7 @@ private const val TV = "tv/{$DEVICE_ID}"
 private const val SETUP_WIZ = "setup/wiz"
 private const val SETUP_TAPO = "setup/tapo"
 private const val SETUP_TV = "setup/tv"
+private const val SETUP_TUYA = "setup/tuya"
 
 @Composable
 fun NookNavHost(container: AppContainer) {
@@ -53,9 +61,19 @@ fun NookNavHost(container: AppContainer) {
     LifecycleEventEffect(Lifecycle.Event.ON_START) {
         container.scope.launch { container.devices.refresh() }
     }
+    // First run opens the setup wizard; wait for the flag before building the graph.
+    val firstRun by produceState<Boolean?>(null, container) { value = !container.settings.setupWizardDone.first() }
+    val start = when (firstRun) {
+        null -> {
+            Box(Modifier.fillMaxSize().background(NookColors.Ground))
+            return
+        }
+        true -> WizardRoutes.WIZARD
+        else -> HOME
+    }
     NavHost(
         navController = nav,
-        startDestination = HOME,
+        startDestination = start,
         modifier = Modifier.fillMaxSize().background(NookColors.Ground),
     ) {
         composable(HOME) {
@@ -78,6 +96,22 @@ fun NookNavHost(container: AppContainer) {
                 container.log,
                 onBack = { nav.popBackStack() },
                 onOpenSetup = { route -> nav.navigate(route) },
+                onRunSetup = { nav.navigate(WizardRoutes.WIZARD) },
+            )
+        }
+        composable(WizardRoutes.WIZARD) {
+            SetupWizardScreen(
+                container.setupStatus,
+                // The HomeMate screen may not exist on every branch; never crash the wizard over it.
+                onOpenRoute = { route -> runCatching { nav.navigate(route) } },
+                onFinish = {
+                    container.scope.launch { container.settings.setSetupWizardDone(true) }
+                    if (nav.previousBackStackEntry == null) {
+                        nav.navigate(HOME) { popUpTo(WizardRoutes.WIZARD) { inclusive = true } }
+                    } else {
+                        nav.popBackStack()
+                    }
+                },
             )
         }
         composable(BULB, deviceArg) { BulbScreen(it.deviceId(), container) { nav.popBackStack() } }
@@ -86,6 +120,7 @@ fun NookNavHost(container: AppContainer) {
         composable(SETUP_WIZ) { WizSetupScreen(container) { nav.popBackStack() } }
         composable(SETUP_TAPO) { TapoSetupScreen(container) { nav.popBackStack() } }
         composable(SETUP_TV) { TvSetupScreen(container) { nav.popBackStack() } }
+        composable(SETUP_TUYA) { TuyaSetupScreen(container) { nav.popBackStack() } }
     }
 }
 
@@ -98,4 +133,5 @@ object SetupRoutes {
     const val WIZ = SETUP_WIZ
     const val TAPO = SETUP_TAPO
     const val TV = SETUP_TV
+    const val TUYA = SETUP_TUYA
 }

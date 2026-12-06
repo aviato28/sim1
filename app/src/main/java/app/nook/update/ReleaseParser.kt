@@ -18,7 +18,7 @@ private data class GithubAsset(
     @SerialName("browser_download_url") val url: String,
 )
 
-/** Parses the GitHub "latest release" payload; tags look like `v0.1.<versionCode>`. */
+/** Parses the GitHub "latest release" payload; tags look like `v0.<minor>.<versionCode>`. */
 object ReleaseParser {
     private val json = Json { ignoreUnknownKeys = true }
     private val tagPattern = Regex("""^v?(\d+\.\d+\.(\d+))$""")

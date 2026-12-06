@@ -116,6 +116,7 @@ class WizDriver internal constructor(
         }
         sent.onFailure { e ->
             log.log(TAG, "${command::class.simpleName} failed for ${WizProtocol.maskMac(cfg.hardwareId)}: ${e.message}")
+            client.lastRefusal?.let { log.log(TAG, it); client.lastRefusal = null }
             setReachable(cfg.id, false)
             return Result.failure(if (e is WizTimeoutException) DeviceUnreachableException(cfg.name) else e)
         }
@@ -146,6 +147,7 @@ class WizDriver internal constructor(
         }
         if (pilot == null) {
             log.log(TAG, "bulb ${WizProtocol.maskMac(cfg.hardwareId)} unreachable")
+            client.lastRefusal?.let { log.log(TAG, it); client.lastRefusal = null }
             setReachable(cfg.id, false)
             return
         }

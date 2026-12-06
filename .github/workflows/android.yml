@@ -100,8 +100,8 @@ jobs:
       - name: Publish GitHub Release
         run: |
           code="$NOOK_VERSION_CODE"
-          tag="v0.1.$code"
-          prev=$(git tag --list 'v0.1.*' --sort=-version:refname | grep -vx "$tag" | head -n1 || true)
+          tag="v0.2.$code"
+          prev=$(git tag --list 'v0.*' --sort=-version:refname | grep -vx "$tag" | head -n1 || true)
           if [ -n "$prev" ]; then
             notes=$(git log --pretty='- %s' "$prev..HEAD")
           else
@@ -110,11 +110,11 @@ jobs:
           if [ -z "$notes" ]; then
             notes="- $(git log -1 --pretty=%s)"
           fi
-          apk="nook-0.1.$code.apk"
+          apk="nook-0.2.$code.apk"
           cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/$apk"
           gh release create "$tag" "$RUNNER_TEMP/$apk" \
             --target "$GITHUB_SHA" \
-            --title "Nook 0.1.$code" \
+            --title "Nook 0.2.$code" \
             --notes "$notes"
       - name: Remove keystore
         if: always()

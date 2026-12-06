@@ -16,8 +16,10 @@ robolectric = "4.18.1"
 protobuf = "4.31.1"
 protobufPlugin = "0.9.5"
 glance = "1.2.0"
+dadb = "2.0.0"
 
 [libraries]
+dadb = { group = "dev.mobile", name = "dadb", version.ref = "dadb" }
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "coreKtx" }
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activityCompose" }
 androidx-lifecycle-runtime-compose = { module = "androidx.lifecycle:lifecycle-runtime-compose", version.ref = "lifecycle" }

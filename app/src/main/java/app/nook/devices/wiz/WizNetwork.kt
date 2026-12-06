@@ -50,10 +50,16 @@ class WizClient(
 ) {
     fun onWifi(): Boolean = transport.phoneIp() != null
 
+    /** The last request the bulb refused and its reply, for the debug log. */
+    @Volatile var lastRefusal: String? = null
+
     suspend fun getPilot(ip: String): Result<WizPilot> {
         val text = send(ip, WizProtocol.getPilot()) ?: return Result.failure(WizTimeoutException())
-        val pilot = WizProtocol.parsePilot(text)
-            ?: return Result.failure(FriendlyDeviceException("The bulb sent an unexpected reply"))
+        val pilot = WizProtocol.parsePilot(text)?.takeIf { WizProtocol.parseReply(text)?.ok == true }
+        if (pilot == null) {
+            lastRefusal = "sent ${WizProtocol.getPilot()} got ${redact(text).take(300)}"
+            return Result.failure(FriendlyDeviceException("The bulb sent an unexpected reply"))
+        }
         return Result.success(pilot)
     }
 
@@ -61,7 +67,10 @@ class WizClient(
         val text = send(ip, WizProtocol.setPilot(params)) ?: return Result.failure(WizTimeoutException())
         val reply = WizProtocol.parseReply(text)
             ?: return Result.failure(FriendlyDeviceException("The bulb sent an unexpected reply"))
-        return if (reply.ok) Result.success(Unit) else Result.failure(FriendlyDeviceException("The bulb refused that: ${reply.error}"))
+        if (reply.ok) return Result.success(Unit)
+        // Keep the exact exchange for the debug log (no IPs or MACs in either message).
+        lastRefusal = "sent ${WizProtocol.setPilot(params)} got ${redact(text).take(300)}"
+        return Result.failure(FriendlyDeviceException("The bulb refused that: ${reply.error}"))
     }
 
     private suspend fun send(ip: String, payload: String): String? {
@@ -84,6 +93,11 @@ class WizClient(
     }
 
     companion object {
+        /** Hides MACs and IPs in a raw reply before it goes to the debug log. */
+        fun redact(text: String): String = text
+            .replace(Regex("\"(mac|phoneMac)\"\\s*:\\s*\"[0-9a-fA-F:]*([0-9a-fA-F]{4})\""), "\"$1\":\"…$2\"")
+            .replace(Regex("\\b\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\.(\\d{1,3})\\b"), "x.x.x.$1")
+
         /** Parses discovery replies into bulbs, one per MAC. */
         fun collect(packets: List<WizPacket>): List<FoundBulb> =
             packets.mapNotNull { p ->

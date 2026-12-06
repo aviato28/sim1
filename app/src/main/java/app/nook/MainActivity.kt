@@ -8,6 +8,7 @@ import androidx.activity.SystemBarStyle
 import android.graphics.Color
 import app.nook.ui.NookNavHost
 import app.nook.ui.theme.NookTheme
+import app.nook.ui.theme.rememberIsNight
 
 class MainActivity : ComponentActivity() {
     private val container get() = (application as NookApp).container
@@ -19,7 +20,8 @@ class MainActivity : ComponentActivity() {
         )
         super.onCreate(savedInstanceState)
         setContent {
-            NookTheme { NookNavHost(container) }
+            val night = rememberIsNight(container.settings.nightSetting)
+            NookTheme(night) { NookNavHost(container) }
         }
     }
 

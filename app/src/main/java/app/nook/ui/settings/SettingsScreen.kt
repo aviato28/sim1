@@ -9,7 +9,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.shape.CircleShape
+import app.nook.ui.theme.NightSetting
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -68,6 +71,7 @@ fun SettingsScreen(
     log: DebugLog,
     onBack: () -> Unit,
     onOpenSetup: (String) -> Unit = {},
+    onRunSetup: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val update by viewModel.updateState.collectAsStateWithLifecycle()
@@ -76,6 +80,7 @@ fun SettingsScreen(
     val statuses by viewModel.setupStatuses.collectAsStateWithLifecycle()
     val rate by viewModel.electricityRate.collectAsStateWithLifecycle()
     val simulated by viewModel.useSimulatedDevices.collectAsStateWithLifecycle()
+    val nightSetting by viewModel.nightSetting.collectAsStateWithLifecycle()
     var editingRate by remember { mutableStateOf(false) }
 
     Column(
@@ -116,6 +121,8 @@ fun SettingsScreen(
             ActionRow("Philips WiZ bulb", status(Brand.WIZ)) { onOpenSetup(SetupRoutes.WIZ) }
             ActionRow("TP-Link Tapo (geyser)", status(Brand.TAPO)) { onOpenSetup(SetupRoutes.TAPO) }
             ActionRow("Google TV", status(Brand.GOOGLE_TV)) { onOpenSetup(SetupRoutes.TV) }
+            ActionRow("HomeMate (fan, TV backlight)", status(Brand.TUYA_IR)) { onOpenSetup(SetupRoutes.TUYA) }
+            ActionRow("Run setup again", null, onRunSetup)
         }
 
         SectionLabel("Energy")
@@ -130,7 +137,28 @@ fun SettingsScreen(
         }
 
         SectionLabel("Appearance")
-        Card { InfoRow("Night mode", "Coming soon") }
+        Card {
+            Text("Night mode", style = MaterialTheme.typography.titleMedium, color = NookColors.Text, modifier = Modifier.padding(16.dp, 16.dp, 16.dp, 4.dp))
+            Text(
+                "Dimmer, warmer colours from 22:00 to 06:00.",
+                style = MaterialTheme.typography.bodySmall, color = NookColors.Muted,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
+            )
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                NightSetting.entries.forEach { option ->
+                    val selected = option == nightSetting
+                    Box(
+                        Modifier.weight(1f).height(44.dp)
+                            .background(if (selected) NookColors.Amber.copy(alpha = 0.2f) else NookColors.Raised, CircleShape)
+                            .border(1.dp, if (selected) NookColors.Amber else NookColors.Hairline, CircleShape)
+                            .clickable { viewModel.setNightSetting(option) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(option.label, style = MaterialTheme.typography.labelLarge, color = if (selected) NookColors.Amber else NookColors.Text)
+                    }
+                }
+            }
+        }
 
         SectionLabel("Debug")
         Card {
