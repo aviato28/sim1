@@ -1,7 +1,7 @@
 # Nook — task list
 
 Personal Android app to control every smart device at home from one place.
-Status: **steps 1–5 released** (Nook 0.1.105 = "0.2": bulb, geyser, TV, widget, Quick Settings tiles; awaiting real-device test). Each next step is built only on the user's go-ahead.
+Status: **steps 1–9 built** (release 0.2.x: + HomeMate via Tuya cloud, TV debugging-port link, Movie/All off with undo, night mode, setup wizard; awaiting real-device test). Each next step is built only on the user's go-ahead.
 
 Mockups: https://claude.ai/artifact/AFUMnqe4fK5gs3TCoMKdLj
 
@@ -78,8 +78,8 @@ Each step ends with a release the user installs through the in-app updater and t
 3. ✅ **Tapo P110 / Geyser:** TP-Link login, discover, on/off, live watts, on-plug countdown timer + 60 min safety cap, energy + ₹ cost.
 4. ✅ **Google TV:** pairing code, real on/off, Now playing, D-pad, volume, keyboard, app shortcuts.
 5. ✅ **Widget + Quick Settings tiles:** home-screen widget (required) with tiles; QS tiles for Geyser, TV power, Bedside bulb (Fan joins with step 6).
-6. **HomeMate via Tuya:** guided Tuya developer setup, account link, list remotes, local-first control, fan (speeds, safe off) and LEDs (on/off), TV power fallback.
-7. **TV debugging-port link** (optional extra on top of the TV Remote driver; same access Afterglow uses). Nook connects to the TV's debugging port 5555 on the home Wi-Fi (dadb; USB debugging on, "Always allow" Nook's key once on the TV; key stored encrypted on the phone).
+6. ✅ **HomeMate via Tuya:** guided Tuya developer setup, account link, list remotes, local-first control, fan (speeds, safe off) and LEDs (on/off), TV power fallback.
+7. ✅ **TV debugging-port link** (optional extra on top of the TV Remote driver; same access Afterglow uses). Nook connects to the TV's debugging port 5555 on the home Wi-Fi (dadb; USB debugging on, "Always allow" Nook's key once on the TV; key stored encrypted on the phone).
    - **Exact off:** `KEYCODE_SLEEP` (only ever turns the TV off). Used by All off and Movie.
    - **App picker:** list installed apps, choose shortcuts (Penumbra Plus picked from the list; replaces "learn the open app"), launch any app by package.
    - **Real Now playing:** title and play/pause from the TV's media sessions, not just the app name.
@@ -87,7 +87,7 @@ Each step ends with a release the user installs through the in-app updater and t
    - If debugging gets switched off (firmware updates do this), say so clearly and fall back to the TV Remote driver. Power-on still via IR / TV Remote.
    - Note: anyone on the home Wi-Fi can *ask* for debugging access; the TV must allow each device. Same exposure as Afterglow's takeover.
 8. ✅ **Movie scene and All off** (with the safe-toggle logic above) + undo (8 s snackbar; restores only what changed, only where exact). Code: `app/nook/scenes/`.
-9. **Night mode** + first-run setup wizard polish.
+9. ✅ **Night mode** + first-run setup wizard polish.
 10. **Away from home:** Geyser via TP-Link cloud, fan/LEDs/TV power via Tuya cloud. Bulb and TV direct controls stay home-only.
 11. **Small extras:** fan sleep timer; TV sleep timer from the phone, combined with the fan's into one bedtime action (needs step 7).
 
