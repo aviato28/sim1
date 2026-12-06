@@ -216,4 +216,18 @@ class ScreenshotTests {
         settle()
         shot("tv_remote")
     }
+
+    @Test fun geyser_on() {
+        rule.setContent {
+            NookTheme {
+                app.nook.ui.geyser.GeyserContent(
+                    name = "Geyser", found = true, on = true, watts = 1850.0, remainingMin = 23, error = null,
+                    todayKwh = 1.234, monthKwh = 45.6, rate = 5.80, minutes = 30,
+                    onPower = {}, onPick = {}, onBack = {},
+                )
+            }
+        }
+        settle()
+        shot("geyser_on")
+    }
 }

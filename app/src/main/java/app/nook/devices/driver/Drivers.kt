@@ -11,6 +11,7 @@ fun registeredDrivers(env: DriverEnv): List<DeviceDriver> = listOf(
     app.nook.devices.wiz.WizDriver(env),
 
     // TAPO_DRIVER_HERE
+    app.nook.devices.tapo.TapoDriver(env),
 
     // TV_DRIVER_HERE
     app.nook.devices.tv.TvDriver(env),
