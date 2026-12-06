@@ -1,7 +1,7 @@
 # Nook — task list
 
 Personal Android app to control every smart device at home from one place.
-Status: **step 1 released** (Nook 0.1.103, simulated devices + in-app updater). Each next step is built only on the user's go-ahead.
+Status: **steps 1–5 released** (Nook 0.1.105 = "0.2": bulb, geyser, TV, widget, Quick Settings tiles; awaiting real-device test). Each next step is built only on the user's go-ahead.
 
 Mockups: https://claude.ai/artifact/AFUMnqe4fK5gs3TCoMKdLj
 
@@ -71,13 +71,13 @@ Mockups: https://claude.ai/artifact/AFUMnqe4fK5gs3TCoMKdLj
 
 Each step ends with a release the user installs through the in-app updater and tests with a short checklist.
 
-> Steps 2–5 are being built together as release 0.2.
+> Steps 2–5 shipped together in Nook 0.1.105 ("0.2"). Version numbers still read 0.1.x; switch the release tag/version name to 0.2.x next build.
 
 1. ✅ **Foundations** (released 0.1.103): project skeleton, Nook theme and icon, Home with tiles on fake devices, encrypted settings store, debug log, GitHub Actions signed build + Release, **in-app updater**. Needs: signing key in GitHub secrets.
-2. **WiZ bulb:** discover, on/off, brightness, white temperature, colour, presets.
-3. **Tapo P110 / Geyser:** TP-Link login, discover, on/off, live watts, on-plug countdown timer + 60 min safety cap, energy + ₹ cost.
-4. **Google TV:** pairing code, real on/off, Now playing, D-pad, volume, keyboard, app shortcuts.
-5. **Widget + Quick Settings tiles:** home-screen widget (required) with tiles; QS tiles for Geyser, TV power, Bedside bulb (Fan joins with step 6).
+2. ✅ **WiZ bulb:** discover, on/off, brightness, white temperature, colour, presets.
+3. ✅ **Tapo P110 / Geyser:** TP-Link login, discover, on/off, live watts, on-plug countdown timer + 60 min safety cap, energy + ₹ cost.
+4. ✅ **Google TV:** pairing code, real on/off, Now playing, D-pad, volume, keyboard, app shortcuts.
+5. ✅ **Widget + Quick Settings tiles:** home-screen widget (required) with tiles; QS tiles for Geyser, TV power, Bedside bulb (Fan joins with step 6).
 6. **HomeMate via Tuya:** guided Tuya developer setup, account link, list remotes, local-first control, fan (speeds, safe off) and LEDs (on/off), TV power fallback.
 7. **TV debugging-port link** (optional extra on top of the TV Remote driver; same access Afterglow uses). Nook connects to the TV's debugging port 5555 on the home Wi-Fi (dadb; USB debugging on, "Always allow" Nook's key once on the TV; key stored encrypted on the phone).
    - **Exact off:** `KEYCODE_SLEEP` (only ever turns the TV off). Used by All off and Movie.
