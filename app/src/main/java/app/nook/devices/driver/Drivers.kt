@@ -8,6 +8,7 @@ fun registeredDrivers(env: DriverEnv): List<DeviceDriver> = listOf(
     PendingIrDriver(), // replaced by the Tuya driver in a later step
 
     // WIZ_DRIVER_HERE
+    app.nook.devices.wiz.WizDriver(env),
 
     // TAPO_DRIVER_HERE
 
