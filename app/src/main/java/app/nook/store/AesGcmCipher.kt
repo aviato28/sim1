@@ -15,9 +15,12 @@ class AesGcmCipher(private val keyProvider: () -> SecretKey) {
     private val random = SecureRandom()
 
     fun encrypt(plain: String): String {
-        val iv = ByteArray(IV_BYTES).also(random::nextBytes)
+        // Let the cipher pick the IV: Android Keystore keys refuse a caller-provided IV
+        // ("Caller-provided IV not permitted"), and GCM providers generate a fresh random one.
         val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, keyProvider(), GCMParameterSpec(TAG_BITS, iv))
+        cipher.init(Cipher.ENCRYPT_MODE, keyProvider(), random)
+        val iv = cipher.iv
+        check(iv != null && iv.size == IV_BYTES) { "Unexpected IV length ${iv?.size}" }
         val body = cipher.doFinal(plain.toByteArray(Charsets.UTF_8))
         return Base64.getEncoder().encodeToString(iv + body)
     }

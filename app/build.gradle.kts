@@ -21,7 +21,7 @@ android {
         minSdk = 29
         targetSdk = 36
         versionCode = nookVersionCode
-        versionName = "0.1.$nookVersionCode"
+        versionName = "0.2.$nookVersionCode"
 
         buildConfigField("String", "UPDATE_OWNER", "\"aviato28\"")
         buildConfigField("String", "UPDATE_REPO", "\"sim1\"")

@@ -92,7 +92,8 @@ fun TapoSetupScreen(container: AppContainer, onBack: () -> Unit) {
             } catch (e: FriendlyDeviceException) {
                 error = e.message
             } catch (e: Exception) {
-                error = "Couldn't search your Wi-Fi. Check you're connected and try again."
+                container.log.log("tapo", "setup failed: ${e::class.simpleName}: ${e.message}")
+                error = "Something went wrong (${e::class.simpleName}). Try again; if it keeps happening, send the debug log from Settings."
             } finally {
                 busy = false
             }
@@ -143,7 +144,7 @@ fun TapoSetupScreen(container: AppContainer, onBack: () -> Unit) {
                 SectionLabel("Found on your Wi-Fi")
                 if (newOnes.isEmpty()) {
                     Text(
-                        if (added.isEmpty()) "No plugs found. Make sure the plug is on and on this Wi-Fi, then try again."
+                        if (added.isEmpty()) "No plugs found. Make sure the plug is on. If your phone and the plug are on different Wi-Fi networks (for example a separate 2.4 GHz or guest network), they must be on the same home network."
                         else "No new plugs found.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = NookColors.Muted,
