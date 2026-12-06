@@ -181,4 +181,20 @@ class ScreenshotTests {
         settle()
         shot("app_icon")
     }
+
+    @Test fun bulb_detail() {
+        rule.setContent {
+            NookTheme {
+                app.nook.ui.bulb.BulbContent(
+                    bulb = app.nook.devices.Device.Bulb("wiz-123456", "Bedside bulb", "bedroom", on = true, brightness = 80),
+                    offWifi = false,
+                    message = null,
+                    onBack = {},
+                    onCommand = {},
+                )
+            }
+        }
+        settle()
+        shot("bulb_detail")
+    }
 }
