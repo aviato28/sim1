@@ -37,4 +37,11 @@ class SecretStore(
     suspend fun remove(name: String) {
         dataStore.edit { it.remove(stringPreferencesKey(name)) }
     }
+
+    /** Removes every secret whose name starts with [prefix]. */
+    suspend fun removeWithPrefix(prefix: String) {
+        dataStore.edit { prefs ->
+            prefs.asMap().keys.filter { it.name.startsWith(prefix) }.forEach { prefs.remove(it) }
+        }
+    }
 }

@@ -24,7 +24,18 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.input.KeyboardType
+import app.nook.devices.driver.Brand
+import app.nook.devices.driver.SetupStatus
+import app.nook.ui.SetupRoutes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -52,11 +63,20 @@ import java.util.Date
 private const val SHARE_MAX_CHARS = 300_000
 
 @Composable
-fun SettingsScreen(viewModel: SettingsViewModel, log: DebugLog, onBack: () -> Unit) {
+fun SettingsScreen(
+    viewModel: SettingsViewModel,
+    log: DebugLog,
+    onBack: () -> Unit,
+    onOpenSetup: (String) -> Unit = {},
+) {
     val context = LocalContext.current
     val update by viewModel.updateState.collectAsStateWithLifecycle()
     val lastChecked by viewModel.lastChecked.collectAsStateWithLifecycle()
     val unreachable by viewModel.simulateUnreachable.collectAsStateWithLifecycle()
+    val statuses by viewModel.setupStatuses.collectAsStateWithLifecycle()
+    val rate by viewModel.electricityRate.collectAsStateWithLifecycle()
+    val simulated by viewModel.useSimulatedDevices.collectAsStateWithLifecycle()
+    var editingRate by remember { mutableStateOf(false) }
 
     Column(
         Modifier.fillMaxSize().background(NookColors.Ground)
@@ -90,6 +110,25 @@ fun SettingsScreen(viewModel: SettingsViewModel, log: DebugLog, onBack: () -> Un
         }
         UpdateCard(update, onUpdate = viewModel::startUpdate)
 
+        SectionLabel("Devices & accounts")
+        Card {
+            fun status(brand: Brand) = statuses[brand] ?: SetupStatus.NOT_SET_UP
+            ActionRow("Philips WiZ bulb", status(Brand.WIZ)) { onOpenSetup(SetupRoutes.WIZ) }
+            ActionRow("TP-Link Tapo (geyser)", status(Brand.TAPO)) { onOpenSetup(SetupRoutes.TAPO) }
+            ActionRow("Google TV", status(Brand.GOOGLE_TV)) { onOpenSetup(SetupRoutes.TV) }
+        }
+
+        SectionLabel("Energy")
+        Card {
+            ActionRow("Electricity rate", "\u20B9${"%.2f".format(rate)} per unit") { editingRate = true }
+            Text(
+                "BESCOM domestic, FY 2026-27. Check your bill.",
+                style = MaterialTheme.typography.bodySmall,
+                color = NookColors.Muted,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
+            )
+        }
+
         SectionLabel("Appearance")
         Card { InfoRow("Night mode", "Coming soon") }
 
@@ -98,6 +137,17 @@ fun SettingsScreen(viewModel: SettingsViewModel, log: DebugLog, onBack: () -> Un
             ActionRow("Copy debug log", "${log.size} lines") { copyLog(context, log) }
             ActionRow("Share debug log", null) { shareLog(context, log) }
             if (BuildConfig.DEBUG_TOOLS) {
+                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Use simulated devices", style = MaterialTheme.typography.titleMedium, color = NookColors.Text)
+                        Text("Off talks to the real devices on Wi-Fi", style = MaterialTheme.typography.bodySmall, color = NookColors.Muted)
+                    }
+                    Switch(
+                        checked = simulated,
+                        onCheckedChange = viewModel::setUseSimulatedDevices,
+                        colors = SwitchDefaults.colors(checkedTrackColor = NookColors.Amber, checkedThumbColor = NookColors.Ground),
+                    )
+                }
                 Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Simulate unreachable device", style = MaterialTheme.typography.titleMedium, color = NookColors.Text)
@@ -113,6 +163,36 @@ fun SettingsScreen(viewModel: SettingsViewModel, log: DebugLog, onBack: () -> Un
         }
         Spacer(Modifier.height(16.dp))
     }
+
+    if (editingRate) {
+        RateDialog(
+            current = rate,
+            onDismiss = { editingRate = false },
+            onSave = { viewModel.setElectricityRate(it); editingRate = false },
+        )
+    }
+}
+
+@Composable
+private fun RateDialog(current: Double, onDismiss: () -> Unit, onSave: (Double) -> Unit) {
+    var text by remember { mutableStateOf("%.2f".format(current)) }
+    val parsed = text.replace(',', '.').toDoubleOrNull()?.takeIf { it > 0 }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = NookColors.Surface,
+        title = { Text("Electricity rate", color = NookColors.Text) },
+        text = {
+            OutlinedTextField(
+                value = text,
+                onValueChange = { text = it },
+                label = { Text("\u20B9 per unit (kWh)") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            )
+        },
+        confirmButton = { TextButton(onClick = { parsed?.let(onSave) }, enabled = parsed != null) { Text("Save") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }
 
 

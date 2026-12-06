@@ -1,3 +1,17 @@
 <resources>
     <string name="app_name">Nook</string>
+    <string name="widget_description">Bulb, geyser, TV and fan on your home screen. Tap a tile to switch it.</string>
+    <string name="tile_geyser">Geyser</string>
+    <string name="tile_tv">TV</string>
+    <string name="tile_bulb">Bedside bulb</string>
+    <string name="widget_preview_title">Nook</string>
+    <string name="widget_preview_room">Bedroom</string>
+    <string name="widget_preview_bulb">Bedside bulb</string>
+    <string name="widget_preview_geyser">Geyser</string>
+    <string name="widget_preview_tv">TV</string>
+    <string name="widget_preview_fan">Fan</string>
+    <string name="widget_preview_on">On</string>
+    <string name="widget_preview_off">Off</string>
+    <string name="widget_preview_countdown">Off in 24 min</string>
+    <string name="widget_preview_later">Later</string>
 </resources>

@@ -6,6 +6,7 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.roborazzi)
+    alias(libs.plugins.protobuf)
 }
 
 // CI sets NOOK_VERSION_CODE (run number + 100); local builds default to 1.
@@ -109,7 +110,9 @@ dependencies {
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
+    implementation(libs.glance.appwidget)
     implementation(libs.okhttp)
+    implementation(libs.protobuf.javalite)
     debugImplementation(libs.androidx.compose.ui.tooling)
 
     testImplementation(libs.junit)
@@ -126,4 +129,18 @@ dependencies {
 // records or compares, so CI needs no baselines.
 roborazzi {
     outputDir.set(layout.buildDirectory.dir("outputs/roborazzi"))
+}
+
+// Lite protobuf for the Google TV remote protocol. Sources live in src/main/proto.
+protobuf {
+    protoc {
+        artifact = "com.google.protobuf:protoc:${libs.versions.protobuf.get()}"
+    }
+    generateProtoTasks {
+        all().forEach { task ->
+            task.builtins {
+                create("java") { option("lite") }
+            }
+        }
+    }
 }

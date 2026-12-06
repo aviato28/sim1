@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import app.nook.devices.Device
 import app.nook.devices.DeviceId
 import app.nook.devices.DeviceRepository
+import app.nook.devices.driver.FriendlyDeviceException
 import app.nook.devices.hasPower
 import app.nook.devices.isInfrared
 import app.nook.devices.toggled
@@ -19,6 +20,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -27,7 +29,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 data class TileUi(val device: Device, val justSent: Boolean)
 
-data class HomeUiState(val tiles: List<TileUi> = emptyList())
+data class HomeUiState(val tiles: List<TileUi> = emptyList(), val offWifi: Boolean = false)
 
 sealed interface HomeMessage {
     data class Info(val text: String) : HomeMessage
@@ -46,6 +48,8 @@ class HomeViewModel(
     private val log: DebugLog,
     private val commandTimeoutMillis: Long = 2_000,
     private val sentFlashMillis: Long = 1_500,
+    /** Emits true while local devices are unreachable because the phone isn't on Wi-Fi. */
+    offWifi: Flow<Boolean> = flowOf(false),
 ) : ViewModel() {
 
     private val optimistic = MutableStateFlow<Map<DeviceId, Device>>(emptyMap())
@@ -56,8 +60,8 @@ class HomeViewModel(
     val messages: Flow<HomeMessage> = messageChannel.receiveAsFlow()
 
     val uiState: StateFlow<HomeUiState> =
-        combine(repository.devices, optimistic, flashing) { devices, pending, sent ->
-            HomeUiState(devices.map { TileUi(pending[it.id] ?: it, it.id in sent) })
+        combine(repository.devices, optimistic, flashing, offWifi) { devices, pending, sent, off ->
+            HomeUiState(devices.map { TileUi(pending[it.id] ?: it, it.id in sent) }, off)
         }.stateIn(viewModelScope, SharingStarted.Eagerly, HomeUiState())
 
     val updateState: StateFlow<UpdateState> =
@@ -104,8 +108,8 @@ class HomeViewModel(
             val result = withTimeoutOrNull(commandTimeoutMillis) { command() }
             optimistic.update { it - device.id }
             when {
-                result == null -> fail(device, "timed out after ${commandTimeoutMillis}ms")
-                result.isFailure -> fail(device, result.exceptionOrNull()?.message ?: "failed")
+                result == null -> fail(device, null, "timed out after ${commandTimeoutMillis}ms")
+                result.isFailure -> fail(device, result.exceptionOrNull())
                 else -> {
                     log.log("device", "Command ${device.name}: ok")
                     if (device.isInfrared) flashSent(device.id)
@@ -114,9 +118,10 @@ class HomeViewModel(
         }
     }
 
-    private fun fail(device: Device, reason: String) {
+    private fun fail(device: Device, error: Throwable?, reason: String = error?.message ?: "failed") {
         log.log("device", "Command ${device.name}: $reason")
-        messageChannel.trySend(HomeMessage.Info("Couldn't reach ${device.name}"))
+        val text = (error as? FriendlyDeviceException)?.message ?: "Couldn't reach ${device.name}"
+        messageChannel.trySend(HomeMessage.Info(text))
     }
 
     private fun flashSent(id: DeviceId) {

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The Tapo plug (KLAP protocol) only speaks plain HTTP on the home LAN, and targetSdk 36 blocks
+  cleartext by default. A <domain-config> can't list IP addresses or discovered LAN hosts, so
+  cleartext has to be allowed at the base level. Everything that leaves the home network
+  (GitHub release checks and APK downloads) uses https:// URLs and stays encrypted.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

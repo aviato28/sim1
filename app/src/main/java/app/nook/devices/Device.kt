@@ -15,6 +15,9 @@ sealed interface Device {
     val name: String
     val roomId: String
 
+    /** False when the last refresh or command couldn't reach the device (the other fields are then last known values). */
+    val reachable: Boolean
+
     data class Bulb(
         override val id: DeviceId,
         override val name: String,
@@ -23,6 +26,9 @@ sealed interface Device {
         /** 1..100 */
         val brightness: Int,
         val light: BulbLight = BulbLight.Temperature(2700),
+        /** Active built-in scene (driver-defined id), or null when a plain colour/white is set. */
+        val sceneId: String? = null,
+        override val reachable: Boolean = true,
     ) : Device
 
     data class Plug(
@@ -31,6 +37,11 @@ sealed interface Device {
         override val roomId: String,
         val on: Boolean,
         val watts: Double? = null,
+        val todayKwh: Double? = null,
+        val monthKwh: Double? = null,
+        /** Epoch millis when the plug's own countdown timer will switch it off, or null. */
+        val countdownEndsAt: Long? = null,
+        override val reachable: Boolean = true,
     ) : Device
 
     data class Tv(
@@ -38,7 +49,14 @@ sealed interface Device {
         override val name: String,
         override val roomId: String,
         val on: Boolean,
+        /** Display name of the app in front (e.g. "YouTube"). */
         val currentApp: String? = null,
+        /** Android package of the app in front (e.g. "com.google.android.youtube.tv"). */
+        val currentAppPackage: String? = null,
+        val volume: Int? = null,
+        val maxVolume: Int? = null,
+        val muted: Boolean? = null,
+        override val reachable: Boolean = true,
     ) : Device
 
     /** Infrared fan: state is unknown, only the last command sent is. */
@@ -47,6 +65,9 @@ sealed interface Device {
         override val name: String,
         override val roomId: String,
         val lastSent: String? = null,
+        /** Shown instead of "Last sent" when set (e.g. the driver isn't available yet). */
+        val statusNote: String? = null,
+        override val reachable: Boolean = true,
     ) : Device
 
     /** Infrared LED strip with separate On/Off commands. */
@@ -55,6 +76,8 @@ sealed interface Device {
         override val name: String,
         override val roomId: String,
         val lastSent: String? = null,
+        val statusNote: String? = null,
+        override val reachable: Boolean = true,
     ) : Device
 }
 
@@ -78,6 +101,14 @@ fun Device.withPower(on: Boolean): Device = when (this) {
     is Device.Plug -> copy(on = on)
     is Device.Tv -> copy(on = on)
     else -> this
+}
+
+fun Device.withReachable(reachable: Boolean): Device = when (this) {
+    is Device.Bulb -> copy(reachable = reachable)
+    is Device.Plug -> copy(reachable = reachable)
+    is Device.Tv -> copy(reachable = reachable)
+    is Device.IrFan -> copy(reachable = reachable)
+    is Device.IrLights -> copy(reachable = reachable)
 }
 
 /** The device as it will look after a tap on its tile. */

@@ -3,7 +3,21 @@ package app.nook.screenshots
 import android.content.Context
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import app.nook.ui.components.BigPowerButton
+import app.nook.ui.components.ChipRow
+import app.nook.ui.components.DetailScaffold
+import app.nook.ui.components.InfoNote
+import app.nook.ui.components.NookSlider
+import app.nook.ui.components.StatusPill
+import app.nook.ui.components.SwatchRow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.ui.Modifier
@@ -17,7 +31,12 @@ import androidx.compose.ui.unit.dp
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.test.core.app.ApplicationProvider
 import app.nook.R
+import app.nook.devices.Device
+import app.nook.devices.DeviceRepository
 import app.nook.devices.fake.FakeDeviceRepository
+import app.nook.devices.withReachable
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import app.nook.log.DebugLog
 import app.nook.store.SettingsStore
 import app.nook.ui.home.HomeScreen
@@ -107,6 +126,19 @@ class ScreenshotTests {
         shot("home_default")
     }
 
+    @Test fun home_unreachable_device() {
+        val base = FakeDeviceRepository(latencyMillis = 0L..0L)
+        val repo = object : DeviceRepository by base {
+            override val devices: StateFlow<List<Device>> = MutableStateFlow(
+                base.devices.value.map { if (it.id == FakeDeviceRepository.TV) it.withReachable(false) else it },
+            )
+        }
+        rule.setContent { NookTheme { HomeScreen(HomeViewModel(repo, null, log), onOpenSettings = {}) } }
+        settle()
+        rule.onNodeWithText("Couldn't reach").assertExists()
+        shot("home_unreachable_device")
+    }
+
     @Test fun home_update_available() {
         val updates = updates(available = true)
         updates.checkNow()
@@ -135,6 +167,27 @@ class ScreenshotTests {
         shot("settings")
     }
 
+    @Test fun detail_scaffold() {
+        rule.setContent {
+            NookTheme {
+                var minutes by remember { mutableIntStateOf(30) }
+                var level by remember { mutableFloatStateOf(0.6f) }
+                DetailScaffold("Geyser", "Tapo plug", onBack = {}, accent = NookColors.Plug) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
+                        StatusPill("Auto-off in 24 min")
+                    }
+                    InfoNote("Auto-off is recommended for the geyser.")
+                    BigPowerButton(on = true, accent = NookColors.Plug, onClick = {}, label = "On \u00b7 1850 W")
+                    ChipRow(listOf(15, 30, 45, 60), minutes, { minutes = it }, label = { "$it min" })
+                    NookSlider("Brightness", level, { level = it }, "${(level * 100).toInt()}%")
+                    SwatchRow(listOf(NookColors.Bulb, NookColors.Tv, NookColors.Fan, NookColors.Led), NookColors.Tv, {})
+                }
+            }
+        }
+        settle()
+        shot("detail_scaffold")
+    }
+
     @Test fun app_icon() {
         rule.setContent {
             // 144dp at xxhdpi (3x) = 432px; the 108dp vectors are scaled to fill it.
@@ -145,5 +198,54 @@ class ScreenshotTests {
         }
         settle()
         shot("app_icon")
+    }
+
+    @Test fun bulb_detail() {
+        rule.setContent {
+            NookTheme {
+                app.nook.ui.bulb.BulbContent(
+                    bulb = app.nook.devices.Device.Bulb("wiz-123456", "Bedside bulb", "bedroom", on = true, brightness = 80),
+                    offWifi = false,
+                    message = null,
+                    onBack = {},
+                    onCommand = {},
+                )
+            }
+        }
+        settle()
+        shot("bulb_detail")
+    }
+
+    @Test fun tv_remote() {
+        rule.setContent {
+            NookTheme {
+                app.nook.ui.tv.TvContent(
+                    tv = app.nook.devices.Device.Tv(
+                        "tv", "TV", app.nook.devices.BEDROOM, on = true, currentApp = "YouTube",
+                        currentAppPackage = "com.google.android.youtube.tv", volume = 28, maxVolume = 100, muted = false,
+                    ),
+                    message = null,
+                    onCommand = {},
+                    onLearnPenumbra = {},
+                    onBack = {},
+                )
+            }
+        }
+        settle()
+        shot("tv_remote")
+    }
+
+    @Test fun geyser_on() {
+        rule.setContent {
+            NookTheme {
+                app.nook.ui.geyser.GeyserContent(
+                    name = "Geyser", found = true, on = true, watts = 1850.0, remainingMin = 23, error = null,
+                    todayKwh = 1.234, monthKwh = 45.6, rate = 5.80, minutes = 30,
+                    onPower = {}, onPick = {}, onBack = {},
+                )
+            }
+        }
+        settle()
+        shot("geyser_on")
     }
 }
