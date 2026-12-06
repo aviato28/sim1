@@ -185,7 +185,11 @@ private fun Device.look() = when (this) {
 private fun Device.status(): String = when (this) {
     is Device.Bulb -> if (on) "On · $brightness%" else "Off"
     is Device.Plug -> if (on) listOfNotNull("On", watts?.let { "%.0f W".format(it) }).joinToString(" · ") else "Off"
-    is Device.Tv -> if (on) listOfNotNull("On", currentApp).joinToString(" · ") else "Off"
+    is Device.Tv -> if (on) tvStatus() else "Off"
     is Device.IrFan -> statusNote ?: "Last sent · ${lastSent ?: "nothing yet"}"
     is Device.IrLights -> statusNote ?: "Last sent · ${lastSent ?: "nothing yet"}"
 }
+
+/** "Title · App" when a media session is known (debugging port linked), else "On · App". */
+internal fun Device.Tv.tvStatus(): String =
+    if (nowPlayingTitle != null) listOfNotNull(nowPlayingTitle, currentApp).joinToString(" · ") else listOfNotNull("On", currentApp).joinToString(" · ")

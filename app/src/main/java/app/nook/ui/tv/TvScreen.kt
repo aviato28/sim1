@@ -63,7 +63,20 @@ import app.nook.AppContainer
 import app.nook.devices.Device
 import app.nook.devices.driver.DeviceCommand
 import app.nook.devices.driver.TvKey
+import app.nook.devices.tv.DadbConnector
+import app.nook.devices.tv.TvAdb
+import app.nook.devices.tv.TvApp
+import app.nook.devices.tv.TvAppList
 import app.nook.devices.tv.TvApps
+import app.nook.devices.driver.Brand
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.platform.LocalContext
 import app.nook.ui.components.DetailScaffold
 import app.nook.ui.components.InfoNote
 import app.nook.ui.components.NookSlider
@@ -71,7 +84,7 @@ import app.nook.ui.components.StatusPill
 import app.nook.ui.theme.NookColors
 import kotlinx.coroutines.launch
 
-private val Accent = NookColors.Tv
+private val Accent get() = NookColors.Tv
 
 /** TV remote: power, Now playing, app shortcuts, D-pad, volume, keyboard. */
 @Composable
@@ -79,7 +92,31 @@ fun TvScreen(deviceId: String, container: AppContainer, onBack: () -> Unit) {
     val devices by container.devices.devices.collectAsStateWithLifecycle()
     val tv = devices.filterIsInstance<Device.Tv>().firstOrNull { it.id == deviceId }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current.applicationContext
     var message by remember { mutableStateOf<String?>(null) }
+
+    // Extra controls over the debugging port, only when linked in the TV setup; otherwise the plain remote is used.
+    val adb = remember(container) { TvAdb(container.registry, DadbConnector.create(context, container.brandSecrets), container.log) }
+    var config by remember { mutableStateOf<app.nook.devices.registry.ConfiguredDevice?>(null) }
+    LaunchedEffect(container) { container.registry.observe(Brand.GOOGLE_TV).collect { config = it.firstOrNull() } }
+    val linked = config?.let(TvAdb::isLinked) == true
+    var apps by remember { mutableStateOf<List<TvApp>?>(null) }
+    LaunchedEffect(linked, tv?.on) {
+        apps = if (linked && tv?.on == true) runCatching { adb.apps() }.getOrNull() ?: apps else apps
+    }
+    val stored = TvAppList.decodeShortcuts(config?.extra?.get(TvAppList.EXTRA_SHORTCUTS))
+    val shortcuts: List<TvApp>? = when {
+        !linked -> null
+        stored.isNotEmpty() -> stored
+        else -> apps?.let(TvAppList::defaultShortcuts)?.takeIf { it.isNotEmpty() }
+    }
+
+    fun saveShortcuts(list: List<TvApp>) {
+        scope.launch {
+            val cfg = container.registry.all().firstOrNull { it.id == deviceId } ?: return@launch
+            container.registry.upsert(cfg.copy(extra = cfg.extra + (TvAppList.EXTRA_SHORTCUTS to TvAppList.encodeShortcuts(list))))
+        }
+    }
 
     // Open the connection while the screen is in use (the driver closes it after a minute idle).
     LaunchedEffect(deviceId) { container.devices.refresh(deviceId) }
@@ -106,6 +143,9 @@ fun TvScreen(deviceId: String, container: AppContainer, onBack: () -> Unit) {
         onCommand = ::run,
         onLearnPenumbra = ::learnPenumbra,
         onBack = onBack,
+        apps = apps,
+        shortcuts = shortcuts,
+        onSaveShortcuts = ::saveShortcuts,
     )
 }
 
@@ -116,6 +156,11 @@ internal fun TvContent(
     onCommand: (DeviceCommand) -> Unit,
     onLearnPenumbra: (String) -> Unit,
     onBack: () -> Unit,
+    /** The TV's launchable apps (null until the debugging port is linked and has answered). */
+    apps: List<TvApp>? = null,
+    /** The user's chosen shortcuts, or null to show the built-in three. */
+    shortcuts: List<TvApp>? = null,
+    onSaveShortcuts: (List<TvApp>) -> Unit = {},
 ) {
     val haptic = LocalHapticFeedback.current
     var typing by remember { mutableStateOf(false) }
@@ -167,7 +212,11 @@ internal fun TvContent(
                     ),
                 )
             }
-            AppShortcuts(tv, onLaunch = { tick(DeviceCommand.TvLaunchApp(it)) }, onLearnPenumbra = onLearnPenumbra)
+            if (shortcuts != null) {
+                ChosenShortcuts(tv, shortcuts, apps, onLaunch = { tick(DeviceCommand.TvLaunchApp(it)) }, onSave = onSaveShortcuts)
+            } else {
+                AppShortcuts(tv, onLaunch = { tick(DeviceCommand.TvLaunchApp(it)) }, onLearnPenumbra = onLearnPenumbra)
+            }
             DPad(::key)
             VolumeRow(tv, onVolume = { tick(DeviceCommand.TvVolume(it)) }, onKey = ::key)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -187,8 +236,72 @@ private fun Modifier.verticalScrollIfNeeded(): Modifier = this.verticalScroll(re
 private fun statusText(tv: Device.Tv?): String = when {
     tv == null -> "Not paired"
     !tv.on -> "Off"
+    tv.nowPlayingTitle != null -> listOfNotNull(tv.nowPlayingTitle, tv.currentApp).joinToString(" · ") + if (tv.playing == false) " (paused)" else ""
     tv.currentApp != null -> "On · ${tv.currentApp}"
     else -> "On"
+}
+
+/** Shortcuts the user picked from the TV's own app list (needs the debugging port), plus "Edit shortcuts". */
+@Composable
+private fun ChosenShortcuts(tv: Device.Tv, shortcuts: List<TvApp>, apps: List<TvApp>?, onLaunch: (String) -> Unit, onSave: (List<TvApp>) -> Unit) {
+    var editing by remember { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            shortcuts.take(MAX_SHORTCUTS).forEach { app ->
+                AppChip(
+                    app.label.take(2).replaceFirstChar(Char::uppercaseChar),
+                    app.label,
+                    tv.on && tv.currentAppPackage == app.packageName,
+                    { onLaunch(app.packageName) },
+                    Modifier.weight(1f),
+                )
+            }
+        }
+        Text(
+            "Edit shortcuts",
+            style = MaterialTheme.typography.labelMedium,
+            color = if (apps != null) Accent else NookColors.Muted,
+            modifier = Modifier.fillMaxWidth()
+                .semantics { contentDescription = "Edit shortcuts" }
+                .clickable(enabled = apps != null, role = Role.Button) { editing = true }
+                .padding(vertical = 6.dp),
+        )
+    }
+    if (editing && apps != null) ShortcutPicker(apps, shortcuts, onDismiss = { editing = false }, onSave = { editing = false; onSave(it) })
+}
+
+private const val MAX_SHORTCUTS = 4
+
+@Composable
+private fun ShortcutPicker(apps: List<TvApp>, current: List<TvApp>, onDismiss: () -> Unit, onSave: (List<TvApp>) -> Unit) {
+    var chosen by remember { mutableStateOf(current.map { it.packageName }) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = NookColors.Raised,
+        title = { Text("Shortcuts (up to $MAX_SHORTCUTS)", color = NookColors.Text) },
+        text = {
+            LazyColumn {
+                items(apps, key = { it.packageName }) { app ->
+                    val on = app.packageName in chosen
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .clickable(role = Role.Checkbox) {
+                                chosen = if (on) chosen - app.packageName else if (chosen.size < MAX_SHORTCUTS) chosen + app.packageName else chosen
+                            }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(checked = on, onCheckedChange = null, colors = CheckboxDefaults.colors(checkedColor = Accent))
+                        Text(app.label, color = NookColors.Text, modifier = Modifier.padding(start = 12.dp))
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton({ onSave(chosen.mapNotNull { pkg -> apps.firstOrNull { it.packageName == pkg } }) }) { Text("Save", color = Accent) }
+        },
+        dismissButton = { TextButton(onDismiss) { Text("Cancel", color = NookColors.Muted) } },
+    )
 }
 
 @OptIn(ExperimentalFoundationApi::class)

@@ -112,6 +112,7 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.glance.appwidget)
     implementation(libs.okhttp)
+    implementation(libs.dadb)
     implementation(libs.protobuf.javalite)
     debugImplementation(libs.androidx.compose.ui.tooling)
 

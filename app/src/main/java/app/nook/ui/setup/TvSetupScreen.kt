@@ -35,7 +35,9 @@ import app.nook.AppContainer
 import app.nook.devices.driver.Brand
 import app.nook.devices.driver.FriendlyDeviceException
 import app.nook.devices.registry.ConfiguredDevice
+import app.nook.devices.tv.DadbConnector
 import app.nook.devices.tv.NsdTvDiscovery
+import app.nook.devices.tv.TvAdb
 import app.nook.devices.tv.PendingPairing
 import app.nook.devices.tv.TvIdentityStore
 import app.nook.devices.tv.TvService
@@ -166,6 +168,7 @@ fun TvSetupScreen(container: AppContainer, onBack: () -> Unit) {
                     InfoNote("Paired. Nook can control ${cfg.name} while the app is open.")
                     OutlineButton("Pair again", { found.clear(); step = Step.Scanning }, Modifier.fillMaxWidth(), color = NookColors.Amber)
                     OutlineButton("Forget TV", { scope.launch { setup.forget() } }, Modifier.fillMaxWidth(), color = NookColors.Led)
+                    ExtraControls(container, cfg)
                 }
                 else -> {
                     InfoNote("Turn the TV on and keep your phone on the same Wi-Fi. The TV will show a code to type here.")
@@ -198,3 +201,61 @@ private fun fieldColors() = OutlinedTextFieldDefaults.colors(
     unfocusedLabelColor = NookColors.Muted,
     cursorColor = NookColors.Amber,
 )
+
+/** "Extra controls (debugging port)": exact off, app list, real Now playing and typing, over the TV's own debugging port. */
+@Composable
+private fun ExtraControls(container: AppContainer, cfg: ConfiguredDevice) {
+    val context = LocalContext.current.applicationContext
+    val adb = remember(container) { TvAdb(container.registry, DadbConnector.create(context, container.brandSecrets), container.log) }
+    val scope = rememberCoroutineScope()
+    val linked = TvAdb.isLinked(cfg)
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    SectionLabel("Extra controls (debugging port)")
+    InfoNote(
+        "Lets Nook turn the TV off exactly, list and open its apps, show what is playing and type faster. " +
+            "It needs USB debugging on the TV (Developer options); it is already on if you use Afterglow. " +
+            "Anyone on your Wi-Fi can ask to connect, but the TV must allow each device.",
+    )
+    error?.let { InfoNote(it) }
+    when {
+        busy -> {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                CircularProgressIndicator(Modifier.size(22.dp), color = NookColors.Amber, strokeWidth = 2.dp)
+                Text(
+                    "Look at the TV: tick \"Always allow\" and press Allow. Waiting up to 30 seconds...",
+                    color = NookColors.Muted,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        }
+        linked -> {
+            Text("Linked. Extra controls are on.", color = NookColors.Text, style = MaterialTheme.typography.bodyMedium)
+            OutlineButton("Unlink", { scope.launch { adb.unlink(); error = null } }, Modifier.fillMaxWidth(), color = NookColors.Led)
+        }
+        else -> {
+            Text("Not linked.", color = NookColors.Muted, style = MaterialTheme.typography.bodyMedium)
+            OutlineButton(
+                "Link",
+                {
+                    busy = true
+                    error = null
+                    scope.launch {
+                        try {
+                            adb.link()
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            error = TvAdb.friendly(e)
+                        } finally {
+                            busy = false
+                        }
+                    }
+                },
+                Modifier.fillMaxWidth(),
+                color = NookColors.Amber,
+            )
+        }
+    }
+}
