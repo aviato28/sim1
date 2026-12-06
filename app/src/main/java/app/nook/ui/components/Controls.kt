@@ -61,22 +61,33 @@ fun OutlineButton(
     }
 }
 
-/** Scene chip; looks disabled until scenes exist. */
+/** Scene chip: amber and tinted while the scene is [active], dimmed and inert while a scene is [busy]. */
 @Composable
-fun SceneChip(icon: ImageVector, label: String, hint: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun SceneChip(
+    icon: ImageVector,
+    label: String,
+    hint: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    active: Boolean = false,
+    busy: Boolean = false,
+) {
+    val accent = if (active) NookColors.Amber else NookColors.Muted
+    val shape = RoundedCornerShape(20.dp)
     Row(
         modifier
-            .alpha(0.55f)
-            .border(1.dp, NookColors.Hairline, RoundedCornerShape(20.dp))
-            .clickable(onClick = onClick)
+            .alpha(if (busy) 0.6f else 1f)
+            .background(if (active) NookColors.Amber.copy(alpha = 0.12f) else androidx.compose.ui.graphics.Color.Transparent, shape)
+            .border(1.dp, if (active) NookColors.Amber.copy(alpha = 0.53f) else NookColors.Hairline, shape)
+            .clickable(enabled = !busy, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, contentDescription = null, tint = NookColors.Muted, modifier = Modifier.size(18.dp))
+        Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
         Spacer(Modifier.size(8.dp))
         androidx.compose.material3.Text(label, style = MaterialTheme.typography.labelMedium, color = NookColors.Text)
         Spacer(Modifier.size(8.dp))
-        Text(hint, style = MaterialTheme.typography.labelSmall, color = NookColors.Muted)
+        Text(hint, style = MaterialTheme.typography.labelSmall, color = accent)
     }
 }
 

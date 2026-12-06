@@ -86,7 +86,7 @@ Each step ends with a release the user installs through the in-app updater and t
    - **Typing** into any app's search box (`input text`, small throttled chunks, like Afterglow).
    - If debugging gets switched off (firmware updates do this), say so clearly and fall back to the TV Remote driver. Power-on still via IR / TV Remote.
    - Note: anyone on the home Wi-Fi can *ask* for debugging access; the TV must allow each device. Same exposure as Afterglow's takeover.
-8. **Movie scene and All off** (with the safe-toggle logic above) + undo.
+8. ✅ **Movie scene and All off** (with the safe-toggle logic above) + undo (8 s snackbar; restores only what changed, only where exact). Code: `app/nook/scenes/`.
 9. **Night mode** + first-run setup wizard polish.
 10. **Away from home:** Geyser via TP-Link cloud, fan/LEDs/TV power via Tuya cloud. Bulb and TV direct controls stay home-only.
 11. **Small extras:** fan sleep timer; TV sleep timer from the phone, combined with the fan's into one bedtime action (needs step 7).

@@ -108,14 +108,51 @@ class HomeViewModelTest {
         val off = repo.devices.value
         assertFalse((off.first { it.id == FakeDeviceRepository.BULB } as Device.Bulb).on)
         assertFalse((off.first { it.id == FakeDeviceRepository.TV } as Device.Tv).on)
-        assertEquals(listOf<HomeMessage>(HomeMessage.AllOffDone("All off")), messages)
-        vm.onUndoAllOff()
-        advanceTimeBy(500)
+        assertEquals("Off", (off.first { it.id == FakeDeviceRepository.FAN } as Device.IrFan).lastSent)
+        assertEquals("Off", (off.first { it.id == FakeDeviceRepository.TV_BACKLIGHT } as Device.IrLights).lastSent)
+        assertEquals(listOf<HomeMessage>(HomeMessage.SceneDone("All off", canUndo = true)), messages)
+        vm.onUndoScene()
+        advanceTimeBy(1_500)
         runCurrent()
         val back = repo.devices.value
-        assertTrue((back.first { it.id == FakeDeviceRepository.BULB } as Device.Bulb).on)
+        val bulb = back.first { it.id == FakeDeviceRepository.BULB } as Device.Bulb
+        assertTrue(bulb.on)
+        assertEquals(80, bulb.brightness)
         assertTrue((back.first { it.id == FakeDeviceRepository.TV } as Device.Tv).on)
+        assertEquals("Speed 3", (back.first { it.id == FakeDeviceRepository.FAN } as Device.IrFan).lastSent)
+        assertEquals("On", (back.first { it.id == FakeDeviceRepository.TV_BACKLIGHT } as Device.IrLights).lastSent)
         assertFalse((back.first { it.id == FakeDeviceRepository.GEYSER } as Device.Plug).on)
+    }
+
+    @Test
+    fun movieSetsTheSceneAndUndoOnlyRestoresWhatChanged() = runTest(dispatcher) {
+        val messages = collectMessages()
+        vm.onMovie()
+        runCurrent()
+        assertEquals(app.nook.scenes.SceneKind.MOVIE, vm.uiState.value.runningScene)
+        advanceTimeBy(500)
+        runCurrent()
+        assertEquals(null, vm.uiState.value.runningScene)
+        assertTrue(vm.uiState.value.movieActive)
+        assertFalse((repo.devices.value.first { it.id == FakeDeviceRepository.BULB } as Device.Bulb).on)
+        assertTrue((repo.devices.value.first { it.id == FakeDeviceRepository.TV } as Device.Tv).on)
+        assertEquals(listOf<HomeMessage>(HomeMessage.SceneDone("Movie on", canUndo = true)), messages)
+        vm.onUndoScene()
+        advanceTimeBy(500)
+        runCurrent()
+        // The TV was already on before Movie, so undo leaves it alone.
+        assertTrue((repo.devices.value.first { it.id == FakeDeviceRepository.TV } as Device.Tv).on)
+        assertTrue((repo.devices.value.first { it.id == FakeDeviceRepository.BULB } as Device.Bulb).on)
+    }
+
+    @Test
+    fun movieReportsUnreachableDevicesByName() = runTest(dispatcher) {
+        val messages = collectMessages()
+        repo.setUnreachable(FakeDeviceRepository.BULB, true)
+        vm.onMovie()
+        advanceTimeBy(10_500)
+        runCurrent()
+        assertEquals(listOf<HomeMessage>(HomeMessage.SceneDone("Movie on \u00b7 couldn't reach Bedside bulb", canUndo = false)), messages)
     }
 
     private fun vmWithFailingRepo(): HomeViewModel {
