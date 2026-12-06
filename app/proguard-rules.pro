@@ -18,3 +18,7 @@
 
 # Update install result receiver is referenced from the manifest.
 -keep class app.nook.update.InstallResultReceiver { *; }
+
+# dadb (adb client for the TV's debugging port).
+-keep class dadb.** { *; }
+-dontwarn dadb.adbserver.**
