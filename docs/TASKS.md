@@ -59,7 +59,7 @@ Mockups: https://claude.ai/artifact/AFUMnqe4fK5gs3TCoMKdLj
 
 ## Open questions
 
-- [ ] HomeMate: confirm it links to a Tuya developer account (user will set up, guided, at build step 6). Fallback: re-pair the blaster into Smart Life.
+- [x] HomeMate: the HomeMate app **can't** link to a Tuya developer project (its scanner doesn't accept the authorization QR). Done instead: blaster re-paired into **Smart Life**, remotes added there (Fan first), Smart Life account linked to the Tuya project (India data center); new remotes sync automatically.
 - [ ] HomeMate local control: does its firmware allow it? Answered by trying during step 6.
 
 ## Mockups (v1 complete)
