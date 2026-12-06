@@ -1,7 +1,10 @@
 package app.nook.devices.fake
 
 import app.nook.devices.BEDROOM
+import app.nook.devices.BulbLight
 import app.nook.devices.Device
+import app.nook.devices.driver.DeviceCommand
+import app.nook.devices.driver.TvKey
 import app.nook.devices.DeviceId
 import app.nook.devices.DeviceRepository
 import app.nook.devices.DeviceUnreachableException
@@ -35,12 +38,44 @@ class FakeDeviceRepository(
 
     override suspend fun toggle(id: DeviceId) = apply(id) { it.toggled() }
 
-    override suspend fun setPower(id: DeviceId, on: Boolean) =
-        apply(id) { if (it.hasPower) it.withPower(on) else null }
+    override suspend fun execute(id: DeviceId, command: DeviceCommand) = apply(id) { d -> d.applying(command) }
 
-    override suspend fun setBrightness(id: DeviceId, brightness: Int) = apply(id) {
-        (it as? Device.Bulb)?.copy(brightness = brightness.coerceIn(1, 100))
+    private fun Device.applying(command: DeviceCommand): Device? = when (command) {
+        is DeviceCommand.SetPower -> if (hasPower) withPower(command.on) else null
+        is DeviceCommand.SetBrightness ->
+            (this as? Device.Bulb)?.copy(brightness = command.pct.coerceIn(1, 100))
+        is DeviceCommand.SetColorTemp ->
+            (this as? Device.Bulb)?.copy(on = true, light = BulbLight.Temperature(command.kelvin), sceneId = null)
+        is DeviceCommand.SetColor ->
+            (this as? Device.Bulb)?.copy(
+                on = true,
+                light = BulbLight.Rgb((command.r shl 16) or (command.g shl 8) or command.b),
+                sceneId = null,
+            )
+        is DeviceCommand.SetScene -> (this as? Device.Bulb)?.copy(on = true, sceneId = command.id)
+        is DeviceCommand.SetCountdown -> (this as? Device.Plug)?.copy(
+            countdownEndsAt = command.minutes?.let { System.currentTimeMillis() + it * 60_000L },
+        )
+        is DeviceCommand.TvKey -> (this as? Device.Tv)?.let { tv ->
+            when (command.key) {
+                TvKey.VOLUME_UP -> tv.copy(volume = tv.volume?.plus(1)?.coerceAtMost(tv.maxVolume ?: 100))
+                TvKey.VOLUME_DOWN -> tv.copy(volume = tv.volume?.minus(1)?.coerceAtLeast(0))
+                TvKey.MUTE -> tv.copy(muted = tv.muted?.not())
+                TvKey.POWER -> tv.copy(on = !tv.on)
+                else -> tv
+            }
+        }
+        is DeviceCommand.TvVolume -> (this as? Device.Tv)?.copy(volume = command.level.coerceIn(0, maxVolumeOf()))
+        is DeviceCommand.TvLaunchApp -> (this as? Device.Tv)?.copy(on = true, currentApp = command.appId, currentAppPackage = command.appId)
+        is DeviceCommand.TvText -> this as? Device.Tv
+        is DeviceCommand.IrSend -> when (this) {
+            is Device.IrFan -> copy(lastSent = command.code)
+            is Device.IrLights -> copy(lastSent = command.code)
+            else -> null
+        }
     }
+
+    private fun Device.maxVolumeOf() = (this as? Device.Tv)?.maxVolume ?: 100
 
     private suspend fun apply(id: DeviceId, change: (Device) -> Device?): Result<Unit> {
         val device = _devices.value.firstOrNull { it.id == id }
@@ -72,7 +107,7 @@ class FakeDeviceRepository(
         fun initialDevices(): List<Device> = listOf(
             Device.Bulb(BULB, "Bedside bulb", BEDROOM, on = true, brightness = 80),
             Device.Plug(GEYSER, "Geyser", BEDROOM, on = false),
-            Device.Tv(TV, "TV", BEDROOM, on = true, currentApp = "YouTube"),
+            Device.Tv(TV, "TV", BEDROOM, on = true, currentApp = "YouTube", currentAppPackage = "com.google.android.youtube.tv", volume = 20, maxVolume = 60, muted = false),
             Device.IrFan(FAN, "Fan", BEDROOM, lastSent = "Speed 3"),
             Device.IrLights(TV_BACKLIGHT, "TV backlight", BEDROOM, lastSent = "On"),
         )

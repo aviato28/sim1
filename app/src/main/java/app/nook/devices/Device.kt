@@ -23,6 +23,8 @@ sealed interface Device {
         /** 1..100 */
         val brightness: Int,
         val light: BulbLight = BulbLight.Temperature(2700),
+        /** Active built-in scene (driver-defined id), or null when a plain colour/white is set. */
+        val sceneId: String? = null,
     ) : Device
 
     data class Plug(
@@ -31,6 +33,10 @@ sealed interface Device {
         override val roomId: String,
         val on: Boolean,
         val watts: Double? = null,
+        val todayKwh: Double? = null,
+        val monthKwh: Double? = null,
+        /** Epoch millis when the plug's own countdown timer will switch it off, or null. */
+        val countdownEndsAt: Long? = null,
     ) : Device
 
     data class Tv(
@@ -38,7 +44,13 @@ sealed interface Device {
         override val name: String,
         override val roomId: String,
         val on: Boolean,
+        /** Display name of the app in front (e.g. "YouTube"). */
         val currentApp: String? = null,
+        /** Android package of the app in front (e.g. "com.google.android.youtube.tv"). */
+        val currentAppPackage: String? = null,
+        val volume: Int? = null,
+        val maxVolume: Int? = null,
+        val muted: Boolean? = null,
     ) : Device
 
     /** Infrared fan: state is unknown, only the last command sent is. */
@@ -47,6 +59,8 @@ sealed interface Device {
         override val name: String,
         override val roomId: String,
         val lastSent: String? = null,
+        /** Shown instead of "Last sent" when set (e.g. the driver isn't available yet). */
+        val statusNote: String? = null,
     ) : Device
 
     /** Infrared LED strip with separate On/Off commands. */
@@ -55,6 +69,7 @@ sealed interface Device {
         override val name: String,
         override val roomId: String,
         val lastSent: String? = null,
+        val statusNote: String? = null,
     ) : Device
 }
 
