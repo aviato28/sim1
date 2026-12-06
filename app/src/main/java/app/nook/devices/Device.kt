@@ -67,6 +67,8 @@ sealed interface Device {
         val lastSent: String? = null,
         /** Shown instead of "Last sent" when set (e.g. the driver isn't available yet). */
         val statusNote: String? = null,
+        /** Number of speed keys the fan remote has (0 when unknown / not set up). */
+        val speedCount: Int = 0,
         override val reachable: Boolean = true,
     ) : Device
 

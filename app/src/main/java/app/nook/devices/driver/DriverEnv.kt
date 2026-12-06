@@ -20,4 +20,8 @@ class DriverEnv(
     val secrets: BrandSecrets,
     val network: LocalNetwork,
     val setupStatus: SetupStatus,
-)
+) {
+    /** Set by the Tuya driver once it exists; null until then or when HomeMate isn't set up. */
+    @Volatile
+    var irTvPower: IrTvPower? = null
+}

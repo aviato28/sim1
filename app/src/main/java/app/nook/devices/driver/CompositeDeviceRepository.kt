@@ -3,6 +3,8 @@ package app.nook.devices.driver
 import app.nook.devices.Device
 import app.nook.devices.DeviceId
 import app.nook.devices.DeviceRepository
+import app.nook.devices.IR_OFF
+import app.nook.devices.IR_ON
 import app.nook.devices.toggled
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -69,7 +71,8 @@ class CompositeDeviceRepository(
         val device = devices.value.firstOrNull { it.id == id }
             ?: return Result.failure(IllegalArgumentException("Unknown device $id"))
         val command = when (device) {
-            is Device.IrFan -> DeviceCommand.IrSend(device.toggled().let { (it as Device.IrFan).lastSent.orEmpty() })
+            // "On" lets the driver pick the last used speed; "Off" is the safe speed-1-then-power sequence.
+            is Device.IrFan -> DeviceCommand.IrSend(if (device.lastSent == IR_OFF) IR_ON else IR_OFF)
             is Device.IrLights -> DeviceCommand.IrSend(device.toggled().let { (it as Device.IrLights).lastSent.orEmpty() })
             is Device.Bulb -> DeviceCommand.SetPower(!device.on)
             is Device.Plug -> DeviceCommand.SetPower(!device.on)
