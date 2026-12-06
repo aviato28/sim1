@@ -18,7 +18,12 @@ import androidx.navigation.navArgument
 import app.nook.devices.Device
 import app.nook.ui.bulb.BulbScreen
 import app.nook.ui.geyser.GeyserScreen
+import app.nook.ui.setup.SetupWizardScreen
 import app.nook.ui.setup.TapoSetupScreen
+import app.nook.ui.setup.WizardRoutes
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.flow.first
 import app.nook.ui.setup.TvSetupScreen
 import app.nook.ui.setup.WizSetupScreen
 import app.nook.ui.tv.TvScreen
@@ -29,6 +34,7 @@ import app.nook.ui.settings.SettingsScreen
 import app.nook.ui.settings.SettingsViewModel
 import app.nook.ui.theme.NookColors
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 
 private const val HOME = "home"
 private const val SETTINGS = "settings"
@@ -53,9 +59,19 @@ fun NookNavHost(container: AppContainer) {
     LifecycleEventEffect(Lifecycle.Event.ON_START) {
         container.scope.launch { container.devices.refresh() }
     }
+    // First run opens the setup wizard; wait for the flag before building the graph.
+    val firstRun by produceState<Boolean?>(null, container) { value = !container.settings.setupWizardDone.first() }
+    val start = when (firstRun) {
+        null -> {
+            Box(Modifier.fillMaxSize().background(NookColors.Ground))
+            return
+        }
+        true -> WizardRoutes.WIZARD
+        else -> HOME
+    }
     NavHost(
         navController = nav,
-        startDestination = HOME,
+        startDestination = start,
         modifier = Modifier.fillMaxSize().background(NookColors.Ground),
     ) {
         composable(HOME) {
@@ -78,6 +94,22 @@ fun NookNavHost(container: AppContainer) {
                 container.log,
                 onBack = { nav.popBackStack() },
                 onOpenSetup = { route -> nav.navigate(route) },
+                onRunSetup = { nav.navigate(WizardRoutes.WIZARD) },
+            )
+        }
+        composable(WizardRoutes.WIZARD) {
+            SetupWizardScreen(
+                container.setupStatus,
+                // The HomeMate screen may not exist on every branch; never crash the wizard over it.
+                onOpenRoute = { route -> runCatching { nav.navigate(route) } },
+                onFinish = {
+                    container.scope.launch { container.settings.setSetupWizardDone(true) }
+                    if (nav.previousBackStackEntry == null) {
+                        nav.navigate(HOME) { popUpTo(WizardRoutes.WIZARD) { inclusive = true } }
+                    } else {
+                        nav.popBackStack()
+                    }
+                },
             )
         }
         composable(BULB, deviceArg) { BulbScreen(it.deviceId(), container) { nav.popBackStack() } }
