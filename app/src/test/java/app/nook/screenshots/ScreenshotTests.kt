@@ -197,4 +197,23 @@ class ScreenshotTests {
         settle()
         shot("bulb_detail")
     }
+
+    @Test fun tv_remote() {
+        rule.setContent {
+            NookTheme {
+                app.nook.ui.tv.TvContent(
+                    tv = app.nook.devices.Device.Tv(
+                        "tv", "TV", app.nook.devices.BEDROOM, on = true, currentApp = "YouTube",
+                        currentAppPackage = "com.google.android.youtube.tv", volume = 28, maxVolume = 100, muted = false,
+                    ),
+                    message = null,
+                    onCommand = {},
+                    onLearnPenumbra = {},
+                    onBack = {},
+                )
+            }
+        }
+        settle()
+        shot("tv_remote")
+    }
 }

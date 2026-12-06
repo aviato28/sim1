@@ -1,0 +1,252 @@
+package app.nook.devices.tv
+
+import app.nook.devices.Device
+import app.nook.devices.DeviceId
+import app.nook.devices.driver.Brand
+import app.nook.devices.driver.DeviceCommand
+import app.nook.devices.driver.DeviceDriver
+import app.nook.devices.driver.DriverEnv
+import app.nook.devices.driver.FriendlyDeviceException
+import app.nook.devices.driver.SetupStatus
+import app.nook.devices.registry.ConfiguredDevice
+import app.nook.devices.registry.DeviceRegistry
+import app.nook.log.DebugLog
+import app.nook.store.BrandSecrets
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
+import java.io.IOException
+import kotlin.math.abs
+
+/**
+ * TCL Google TV over the Android TV Remote v2 protocol. One connection is opened on demand
+ * (app/TV screen use, a command) and closed after [idleMs] without use; nothing polls in between.
+ */
+class TvDriver(
+    private val registry: DeviceRegistry,
+    private val log: DebugLog,
+    private val setupStatus: SetupStatus,
+    private val connector: RemoteConnector,
+    private val discovery: TvDiscovery,
+    private val idleMs: Long = IDLE_MS,
+) : DeviceDriver {
+
+    constructor(env: DriverEnv) : this(
+        registry = env.registry,
+        log = env.log,
+        setupStatus = env.setupStatus,
+        connector = TlsRemoteConnector(TvIdentityStore(env.secrets)::get, env.scope),
+        discovery = NsdTvDiscovery(env.context, env.network),
+    )
+
+    override val brand = Brand.GOOGLE_TV
+
+    private val _devices = MutableStateFlow<List<Device>>(emptyList())
+    override val devices: StateFlow<List<Device>> = _devices.asStateFlow()
+
+    private var scope: CoroutineScope? = null
+    private var configured: ConfiguredDevice? = null
+    private var live = TvLiveState()
+    private var connection: RemoteConnection? = null
+    private var stateJob: Job? = null
+    private var idleJob: Job? = null
+    private val connectLock = Mutex()
+
+    override fun start(scope: CoroutineScope) {
+        stop()
+        val own = CoroutineScope(SupervisorJob(scope.coroutineContext[Job]) + scope.coroutineContext.minusKey(Job))
+        this.scope = own
+        own.launch {
+            registry.observe(Brand.GOOGLE_TV).collect { list ->
+                val cfg = list.firstOrNull()
+                if (cfg?.id != configured?.id) closeConnection()
+                configured = cfg
+                if (cfg != null) setupStatus.set(Brand.GOOGLE_TV, TvSetup.PAIRED) else setupStatus.set(Brand.GOOGLE_TV, SetupStatus.NOT_SET_UP)
+                if (cfg == null) live = TvLiveState()
+                publish()
+            }
+        }
+    }
+
+    override fun stop() {
+        closeConnection()
+        scope?.cancel()
+        scope = null
+    }
+
+    override suspend fun refresh() {
+        if (configured == null) return
+        try {
+            ensureConnection()
+            touch()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            log.log(TAG, "refresh: ${e.javaClass.simpleName}: ${e.message}")
+        }
+    }
+
+    override suspend fun execute(deviceId: DeviceId, command: DeviceCommand): Result<Unit> {
+        val cfg = configured?.takeIf { it.id == deviceId }
+            ?: return Result.failure(FriendlyDeviceException("TV isn't set up yet. Pair it in Settings."))
+        return try {
+            run(cfg, command)
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            log.log(TAG, "${command.javaClass.simpleName} failed: ${e.javaClass.simpleName}: ${e.message}")
+            Result.failure(if (e is IOException) FriendlyDeviceException("Couldn't reach the TV.") else e)
+        }
+    }
+
+    private suspend fun run(cfg: ConfiguredDevice, command: DeviceCommand) {
+        when (command) {
+            is DeviceCommand.SetPower -> setPower(command.on)
+            is DeviceCommand.TvKey -> {
+                val c = ensureConnection()
+                c.sendKey(TvKeyCodes.of(command.key))
+            }
+            is DeviceCommand.TvVolume -> setVolume(command.level)
+            is DeviceCommand.TvLaunchApp -> {
+                val link = TvApps.launchLink(command.appId, cfg.extra[TvApps.EXTRA_PENUMBRA_PACKAGE])
+                ensureConnection().launch(link)
+            }
+            is DeviceCommand.TvText -> {
+                if (command.text.isEmpty()) throw FriendlyDeviceException("Nothing to type.")
+                ensureConnection().sendText(command.text)
+            }
+            else -> throw FriendlyDeviceException("The TV can't do that.")
+        }
+        touch()
+    }
+
+    private suspend fun setPower(on: Boolean) {
+        val c = try {
+            ensureConnection()
+        } catch (e: TvUnreachableException) {
+            // A TV that doesn't answer is off (or asleep): "off" is already true.
+            if (!on) return
+            throw FriendlyDeviceException("TV is off or unreachable. IR power comes in a later update.")
+        }
+        if (c.state.value.on != on) c.sendKey(TvKeyCodes.POWER)
+    }
+
+    private suspend fun setVolume(level: Int) {
+        val c = ensureConnection()
+        val state = withTimeoutOrNull(1_500) { c.state.first { it.volume != null } }
+            ?: throw FriendlyDeviceException("The TV hasn't reported its volume yet.")
+        val target = level.coerceIn(0, state.maxVolume?.takeIf { it > 0 } ?: 100)
+        val delta = target - (state.volume ?: target)
+        repeat(abs(delta).coerceAtMost(MAX_VOLUME_PRESSES)) {
+            c.sendKey(if (delta > 0) TvKeyCodes.VOLUME_UP else TvKeyCodes.VOLUME_DOWN)
+            delay(VOLUME_PRESS_GAP_MS)
+        }
+    }
+
+    /** The open connection, opened (and the TV rediscovered if it moved) when needed. */
+    private suspend fun ensureConnection(): RemoteConnection = connectLock.withLock {
+        connection?.takeIf { it.isOpen }?.let { return it }
+        val cfg = configured ?: throw FriendlyDeviceException("TV isn't set up yet. Pair it in Settings.")
+        val pin = cfg.extra[EXTRA_PIN]
+        val opened = try {
+            connectTo(cfg.lastKnownIp, pin) ?: throw TvUnreachableException("No address")
+        } catch (e: TvUnreachableException) {
+            // Maybe the TV got a new address.
+            val found = discovery.find(cfg.hardwareId)
+            if (found == null || found.host == cfg.lastKnownIp) {
+                markUnreachable()
+                throw e
+            }
+            val c = try {
+                connectTo(found.host, pin)!!
+            } catch (e2: TvUnreachableException) {
+                markUnreachable()
+                throw e2
+            }
+            registry.upsert(cfg.copy(lastKnownIp = found.host))
+            c
+        }
+        attach(opened)
+        opened
+    }
+
+    private suspend fun connectTo(host: String?, pin: String?): RemoteConnection? {
+        if (host == null) return null
+        return connector.connect(host, pin)
+    }
+
+    private fun attach(c: RemoteConnection) {
+        stateJob?.cancel()
+        connection = c
+        stateJob = scope?.launch {
+            c.state.collect {
+                live = it
+                publish()
+            }
+        }
+    }
+
+    private fun markUnreachable() {
+        live = TvLiveState(on = false)
+        publish()
+    }
+
+    private fun touch() {
+        idleJob?.cancel()
+        idleJob = scope?.launch {
+            delay(idleMs)
+            closeConnection()
+        }
+    }
+
+    private fun closeConnection() {
+        idleJob?.cancel()
+        idleJob = null
+        stateJob?.cancel()
+        stateJob = null
+        connection?.let { runCatching { it.close() } }
+        if (connection != null) live = live.copy(connected = false)
+        connection = null
+    }
+
+    private fun publish() {
+        val cfg = configured
+        _devices.value = if (cfg == null) {
+            emptyList()
+        } else {
+            listOf(
+                Device.Tv(
+                    id = cfg.id,
+                    name = cfg.name,
+                    roomId = cfg.roomId,
+                    on = live.on == true,
+                    currentApp = if (live.on == true) TvApps.appName(live.appPackage, cfg.extra[TvApps.EXTRA_PENUMBRA_PACKAGE]) else null,
+                    currentAppPackage = if (live.on == true) live.appPackage else null,
+                    volume = live.volume,
+                    maxVolume = live.maxVolume,
+                    muted = live.muted,
+                ),
+            )
+        }
+    }
+
+    companion object {
+        const val EXTRA_PIN = "pin"
+        const val IDLE_MS = 60_000L
+        private const val TAG = "tv"
+        private const val MAX_VOLUME_PRESSES = 40
+        private const val VOLUME_PRESS_GAP_MS = 60L
+    }
+}
