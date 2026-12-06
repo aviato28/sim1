@@ -43,6 +43,8 @@ class TvDriver(
     private val idleMs: Long = IDLE_MS,
     /** Optional extra controls over the TV's debugging port; everything falls back to the remote when absent. */
     private val adb: TvAdb? = null,
+    /** IR power key through the HomeMate blaster, used only when the TV doesn't answer on the network. */
+    private val irPower: () -> app.nook.devices.driver.IrTvPower? = { null },
 ) : DeviceDriver {
 
     constructor(env: DriverEnv) : this(
@@ -52,6 +54,7 @@ class TvDriver(
         connector = TlsRemoteConnector(TvIdentityStore(env.secrets)::get, env.scope),
         discovery = NsdTvDiscovery(env.context, env.network),
         adb = TvAdb(env.registry, DadbConnector.create(env.context, env.secrets), env.log),
+        irPower = { env.irTvPower },
     )
 
     override val brand = Brand.GOOGLE_TV
@@ -202,7 +205,13 @@ class TvDriver(
         } catch (e: TvUnreachableException) {
             // A TV that doesn't answer is off (or asleep): "off" is already true.
             if (!on) return
-            throw FriendlyDeviceException("TV is off or unreachable. IR power comes in a later update.")
+            // Unreachable means off, so the IR toggle can only turn it on here.
+            val ir = irPower() ?: throw FriendlyDeviceException("TV is off. Set up HomeMate in Settings to turn it on from Nook.")
+            ir.sendTvPower().getOrElse { e ->
+                throw FriendlyDeviceException("Couldn't send TV power through HomeMate: ${e.message}")
+            }
+            log.log(TAG, "TV unreachable: sent IR power")
+            return
         }
         if (c.state.value.on == on) return
         // Sleep is exact (power is a toggle), so prefer it when the debugging port is linked.

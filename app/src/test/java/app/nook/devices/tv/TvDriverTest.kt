@@ -62,13 +62,18 @@ class TvDriverTest {
 
     private class Rig(val driver: TvDriver, val registry: DeviceRegistry, val status: SetupStatus, val connector: FakeConnector, val discovery: FakeDiscovery)
 
-    private suspend fun TestScope.rig(configured: ConfiguredDevice? = config, idleMs: Long = 60_000, connect: (String) -> RemoteConnection): Rig {
+    private suspend fun TestScope.rig(
+        configured: ConfiguredDevice? = config,
+        idleMs: Long = 60_000,
+        ir: app.nook.devices.driver.IrTvPower? = null,
+        connect: (String) -> RemoteConnection,
+    ): Rig {
         val file = File.createTempFile("tvreg", ".preferences_pb").also { it.delete() }
         val registry = DeviceRegistry(PreferenceDataStoreFactory.create(scope = backgroundScope) { file })
         val status = SetupStatus()
         val connector = FakeConnector(connect)
         val discovery = FakeDiscovery()
-        val driver = TvDriver(registry, DebugLog(), status, connector, discovery, idleMs)
+        val driver = TvDriver(registry, DebugLog(), status, connector, discovery, idleMs, irPower = { ir })
         return Rig(driver, registry, status, connector, discovery).also {
             if (configured != null) registry.upsert(configured)
             driver.start(backgroundScope)
@@ -110,13 +115,25 @@ class TvDriverTest {
         assertEquals(listOf(26), conn.keys)
     }
 
-    @Test fun unreachableTvMeansOffAndPowerOnExplainsIr() = runTest {
+    @Test fun unreachableTvWithoutIrExplainsHomeMate() = runTest {
         val r = rig { throw TvUnreachableException("down") }
         assertTrue(r.driver.execute("tv", DeviceCommand.SetPower(false)).isSuccess)
         val failure = r.driver.execute("tv", DeviceCommand.SetPower(true)).exceptionOrNull()
         assertTrue(failure is FriendlyDeviceException)
-        assertEquals("TV is off or unreachable. IR power comes in a later update.", failure!!.message)
+        assertEquals("TV is off. Set up HomeMate in Settings to turn it on from Nook.", failure!!.message)
         assertFalse(r.tv()!!.on)
+    }
+
+    @Test fun unreachableTvTurnsOnThroughIrOnlyWhenAskedForOn() = runTest {
+        var sent = 0
+        val ir = object : app.nook.devices.driver.IrTvPower {
+            override suspend fun sendTvPower(): Result<Unit> { sent++; return Result.success(Unit) }
+        }
+        val r = rig(ir = ir) { throw TvUnreachableException("down") }
+        assertTrue(r.driver.execute("tv", DeviceCommand.SetPower(false)).isSuccess)
+        assertEquals(0, sent) // never toggle a TV that is already off
+        assertTrue(r.driver.execute("tv", DeviceCommand.SetPower(true)).isSuccess)
+        assertEquals(1, sent)
     }
 
     @Test fun unreachableTvShowsAsOffNotCouldntReach() = runTest {

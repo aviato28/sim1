@@ -24,6 +24,7 @@ import app.nook.ui.setup.WizardRoutes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import kotlinx.coroutines.flow.first
+import app.nook.ui.setup.TuyaSetupScreen
 import app.nook.ui.setup.TvSetupScreen
 import app.nook.ui.setup.WizSetupScreen
 import app.nook.ui.tv.TvScreen
@@ -45,6 +46,7 @@ private const val TV = "tv/{$DEVICE_ID}"
 private const val SETUP_WIZ = "setup/wiz"
 private const val SETUP_TAPO = "setup/tapo"
 private const val SETUP_TV = "setup/tv"
+private const val SETUP_TUYA = "setup/tuya"
 
 @Composable
 fun NookNavHost(container: AppContainer) {
@@ -118,6 +120,7 @@ fun NookNavHost(container: AppContainer) {
         composable(SETUP_WIZ) { WizSetupScreen(container) { nav.popBackStack() } }
         composable(SETUP_TAPO) { TapoSetupScreen(container) { nav.popBackStack() } }
         composable(SETUP_TV) { TvSetupScreen(container) { nav.popBackStack() } }
+        composable(SETUP_TUYA) { TuyaSetupScreen(container) { nav.popBackStack() } }
     }
 }
 
@@ -130,4 +133,5 @@ object SetupRoutes {
     const val WIZ = SETUP_WIZ
     const val TAPO = SETUP_TAPO
     const val TV = SETUP_TV
+    const val TUYA = SETUP_TUYA
 }

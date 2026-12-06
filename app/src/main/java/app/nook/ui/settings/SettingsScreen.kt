@@ -121,6 +121,7 @@ fun SettingsScreen(
             ActionRow("Philips WiZ bulb", status(Brand.WIZ)) { onOpenSetup(SetupRoutes.WIZ) }
             ActionRow("TP-Link Tapo (geyser)", status(Brand.TAPO)) { onOpenSetup(SetupRoutes.TAPO) }
             ActionRow("Google TV", status(Brand.GOOGLE_TV)) { onOpenSetup(SetupRoutes.TV) }
+            ActionRow("HomeMate (fan, TV backlight)", status(Brand.TUYA_IR)) { onOpenSetup(SetupRoutes.TUYA) }
             ActionRow("Run setup again", null, onRunSetup)
         }
 
