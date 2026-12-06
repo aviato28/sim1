@@ -21,6 +21,11 @@ import androidx.compose.material.icons.outlined.Power
 import androidx.compose.material.icons.outlined.PowerSettingsNew
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Tv
+import androidx.compose.material.icons.outlined.WifiOff
+import androidx.compose.material3.Icon
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
@@ -54,7 +59,11 @@ import kotlinx.coroutines.withTimeoutOrNull
 private const val UNDO_WINDOW_MILLIS = 5_000L
 
 @Composable
-fun HomeScreen(viewModel: HomeViewModel, onOpenSettings: () -> Unit) {
+fun HomeScreen(
+    viewModel: HomeViewModel,
+    onOpenSettings: () -> Unit,
+    onOpenDevice: (Device) -> Unit = {},
+) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val update by viewModel.updateState.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
@@ -89,6 +98,9 @@ fun HomeScreen(viewModel: HomeViewModel, onOpenSettings: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 item(span = { GridItemSpan(maxLineSpan) }) { Header(onOpenSettings) }
+                if (state.offWifi) {
+                    item(span = { GridItemSpan(maxLineSpan) }) { OffWifiBanner() }
+                }
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     UpdateCard(update, onUpdate = viewModel::onUpdateClick)
                 }
@@ -102,6 +114,8 @@ fun HomeScreen(viewModel: HomeViewModel, onOpenSettings: () -> Unit) {
                         on = tile.device.glows,
                         badge = if (look.infrared) "IR" else null,
                         onClick = { viewModel.onTileClick(tile.device.id) },
+                        onDetails = if (tile.device.hasDetails()) ({ onOpenDevice(tile.device) }) else null,
+                        detailsLabel = "${tile.device.name} details",
                     )
                 }
                 item {
@@ -137,6 +151,25 @@ private fun Header(onOpenSettings: () -> Unit) {
     }
 }
 
+/** Slim notice shown while the phone isn't on Wi-Fi. */
+@Composable
+private fun OffWifiBanner() {
+    Row(
+        Modifier.fillMaxWidth().background(NookColors.Surface, RoundedCornerShape(16.dp)).padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Outlined.WifiOff, contentDescription = null, tint = NookColors.Amber, modifier = Modifier.size(18.dp))
+        Text(
+            "Not on home Wi-Fi \u2014 local devices unavailable",
+            style = MaterialTheme.typography.bodySmall,
+            color = NookColors.Muted,
+            modifier = Modifier.padding(start = 10.dp),
+        )
+    }
+}
+
+private fun Device.hasDetails() = this is Device.Bulb || this is Device.Plug || this is Device.Tv
+
 private class TileLook(val icon: ImageVector, val tint: Color, val infrared: Boolean = false)
 
 private fun Device.look() = when (this) {
@@ -151,6 +184,6 @@ private fun Device.status(): String = when (this) {
     is Device.Bulb -> if (on) "On · $brightness%" else "Off"
     is Device.Plug -> if (on) listOfNotNull("On", watts?.let { "%.0f W".format(it) }).joinToString(" · ") else "Off"
     is Device.Tv -> if (on) listOfNotNull("On", currentApp).joinToString(" · ") else "Off"
-    is Device.IrFan -> "Last sent · ${lastSent ?: "nothing yet"}"
-    is Device.IrLights -> "Last sent · ${lastSent ?: "nothing yet"}"
+    is Device.IrFan -> statusNote ?: "Last sent · ${lastSent ?: "nothing yet"}"
+    is Device.IrLights -> statusNote ?: "Last sent · ${lastSent ?: "nothing yet"}"
 }

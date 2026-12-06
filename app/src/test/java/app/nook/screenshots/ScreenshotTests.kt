@@ -3,7 +3,21 @@ package app.nook.screenshots
 import android.content.Context
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import app.nook.ui.components.BigPowerButton
+import app.nook.ui.components.ChipRow
+import app.nook.ui.components.DetailScaffold
+import app.nook.ui.components.InfoNote
+import app.nook.ui.components.NookSlider
+import app.nook.ui.components.StatusPill
+import app.nook.ui.components.SwatchRow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.ui.Modifier
@@ -133,6 +147,27 @@ class ScreenshotTests {
         rule.waitUntil(5_000) { vm.lastChecked.value != null }
         settle()
         shot("settings")
+    }
+
+    @Test fun detail_scaffold() {
+        rule.setContent {
+            NookTheme {
+                var minutes by remember { mutableIntStateOf(30) }
+                var level by remember { mutableFloatStateOf(0.6f) }
+                DetailScaffold("Geyser", "Tapo plug", onBack = {}, accent = NookColors.Plug) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
+                        StatusPill("Auto-off in 24 min")
+                    }
+                    InfoNote("Auto-off is recommended for the geyser.")
+                    BigPowerButton(on = true, accent = NookColors.Plug, onClick = {}, label = "On \u00b7 1850 W")
+                    ChipRow(listOf(15, 30, 45, 60), minutes, { minutes = it }, label = { "$it min" })
+                    NookSlider("Brightness", level, { level = it }, "${(level * 100).toInt()}%")
+                    SwatchRow(listOf(NookColors.Bulb, NookColors.Tv, NookColors.Fan, NookColors.Led), NookColors.Tv, {})
+                }
+            }
+        }
+        settle()
+        shot("detail_scaffold")
     }
 
     @Test fun app_icon() {
