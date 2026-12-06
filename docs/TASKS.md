@@ -1,7 +1,7 @@
 # Nook — task list
 
 Personal Android app to control every smart device at home from one place.
-Status: **sunset (2026-12-06)** at the user's request after the 0.2.108 real-device test ("Not working"). Releases and tags deleted, release job removed from CI, signing secrets to be removed by the user. Nothing further is planned.
+Status: **sunset (2026-12-06)** at the user's request after the 0.2.108 real-device test ("Not working"). Release job removed from CI. The user deletes the 3 GitHub releases (v0.1.103, v0.1.105, v0.2.108) and their tags, and the 4 NOOK_* signing secrets, in GitHub (this session isn't allowed to). Nothing further is planned.
 
 Mockups: https://claude.ai/artifact/AFUMnqe4fK5gs3TCoMKdLj
 
