@@ -1,5 +1,7 @@
 # Nook
 
+> **Sunset (2026-12-06).** Nook is no longer developed. Releases have been removed and the in-app updater has nothing to offer. The code stays here for reference only.
+
 A personal Android app to control every smart device at home from one place: WiZ bulb, Tapo plug, TCL Google TV, and IR devices through a HomeMate blaster. Kotlin + Jetpack Compose, "Warm dark" look.
 
 Plan and decisions: [docs/TASKS.md](docs/TASKS.md). Current state: step 1 (foundations) with simulated devices.

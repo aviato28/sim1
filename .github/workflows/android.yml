@@ -2,8 +2,6 @@ name: Android
 
 on:
   pull_request:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 concurrency:
@@ -57,65 +55,3 @@ jobs:
             app/build/reports/tests/
           if-no-files-found: ignore
 
-  release:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: build
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    env:
-      NOOK_KEYSTORE_BASE64: ${{ secrets.NOOK_KEYSTORE_BASE64 }}
-      NOOK_KEYSTORE_PASSWORD: ${{ secrets.NOOK_KEYSTORE_PASSWORD }}
-      NOOK_KEY_ALIAS: ${{ secrets.NOOK_KEY_ALIAS }}
-      NOOK_KEY_PASSWORD: ${{ secrets.NOOK_KEY_PASSWORD }}
-      GH_TOKEN: ${{ github.token }}
-    steps:
-      - name: Check signing secrets
-        run: |
-          missing=""
-          for name in NOOK_KEYSTORE_BASE64 NOOK_KEYSTORE_PASSWORD NOOK_KEY_ALIAS NOOK_KEY_PASSWORD; do
-            if [ -z "${!name}" ]; then missing="$missing $name"; fi
-          done
-          if [ -n "$missing" ]; then
-            echo "::error::Missing GitHub secrets:$missing. Add them under Settings > Secrets and variables > Actions."
-            exit 1
-          fi
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 21
-      - uses: gradle/actions/setup-gradle@v4
-      - name: Decode keystore
-        run: |
-          echo "$NOOK_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/nook-release.jks"
-          echo "NOOK_KEYSTORE_FILE=$RUNNER_TEMP/nook-release.jks" >> "$GITHUB_ENV"
-      - name: Build signed release
-        run: |
-          code=$((GITHUB_RUN_NUMBER + 100))
-          echo "NOOK_VERSION_CODE=$code" >> "$GITHUB_ENV"
-          NOOK_VERSION_CODE=$code ./gradlew assembleRelease
-      - name: Publish GitHub Release
-        run: |
-          code="$NOOK_VERSION_CODE"
-          tag="v0.2.$code"
-          prev=$(git tag --list 'v0.*' --sort=-version:refname | grep -vx "$tag" | head -n1 || true)
-          if [ -n "$prev" ]; then
-            notes=$(git log --pretty='- %s' "$prev..HEAD")
-          else
-            notes=""
-          fi
-          if [ -z "$notes" ]; then
-            notes="- $(git log -1 --pretty=%s)"
-          fi
-          apk="nook-0.2.$code.apk"
-          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/$apk"
-          gh release create "$tag" "$RUNNER_TEMP/$apk" \
-            --target "$GITHUB_SHA" \
-            --title "Nook 0.2.$code" \
-            --notes "$notes"
-      - name: Remove keystore
-        if: always()
-        run: rm -f "$RUNNER_TEMP/nook-release.jks"

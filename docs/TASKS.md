@@ -1,7 +1,7 @@
 # Nook — task list
 
 Personal Android app to control every smart device at home from one place.
-Status: **steps 1–9 built** (release 0.2.x: + HomeMate via Tuya cloud, TV debugging-port link, Movie/All off with undo, night mode, setup wizard; awaiting real-device test). Each next step is built only on the user's go-ahead.
+Status: **sunset (2026-12-06)** at the user's request after the 0.2.108 real-device test ("Not working"). Releases and tags deleted, release job removed from CI, signing secrets to be removed by the user. Nothing further is planned.
 
 Mockups: https://claude.ai/artifact/AFUMnqe4fK5gs3TCoMKdLj
 
