@@ -71,6 +71,8 @@ Mockups: https://claude.ai/artifact/AFUMnqe4fK5gs3TCoMKdLj
 
 Each step ends with a release the user installs through the in-app updater and tests with a short checklist.
 
+> Steps 2–5 are being built together as release 0.2.
+
 1. ✅ **Foundations** (released 0.1.103): project skeleton, Nook theme and icon, Home with tiles on fake devices, encrypted settings store, debug log, GitHub Actions signed build + Release, **in-app updater**. Needs: signing key in GitHub secrets.
 2. **WiZ bulb:** discover, on/off, brightness, white temperature, colour, presets.
 3. **Tapo P110 / Geyser:** TP-Link login, discover, on/off, live watts, on-plug countdown timer + 60 min safety cap, energy + ₹ cost.
