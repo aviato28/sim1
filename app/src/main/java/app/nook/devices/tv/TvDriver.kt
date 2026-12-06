@@ -248,7 +248,9 @@ class TvDriver(
                     volume = live.volume,
                     maxVolume = live.maxVolume,
                     muted = live.muted,
-                    reachable = reachable,
+                    // A TV in standby drops off the network, so "unreachable" is its normal Off state:
+                    // show it as Off, not "Couldn't reach". Turning it on then explains itself (IR in a later step).
+                    reachable = true,
                 ),
             )
         }

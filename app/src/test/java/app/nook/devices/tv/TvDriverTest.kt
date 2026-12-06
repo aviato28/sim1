@@ -119,15 +119,14 @@ class TvDriverTest {
         assertFalse(r.tv()!!.on)
     }
 
-    @Test fun reachableFollowsTheLastContact() = runTest {
+    @Test fun unreachableTvShowsAsOffNotCouldntReach() = runTest {
         var up = false
         val r = rig { if (up) FakeConnection(tvOn) else throw TvUnreachableException("down") }
-        assertTrue(r.tv()!!.reachable) // nothing has been tried yet
         r.driver.refresh()
         runCurrent()
-        assertFalse(r.tv()!!.reachable)
+        assertTrue(r.tv()!!.reachable) // standby looks like "unreachable"; it is shown as Off
+        assertFalse(r.tv()!!.on)
         assertTrue(r.driver.execute("tv", DeviceCommand.TvKey(TvKey.OK)).isFailure)
-        assertFalse(r.tv()!!.reachable)
         up = true
         r.driver.refresh()
         runCurrent()
