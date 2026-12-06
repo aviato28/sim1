@@ -18,7 +18,7 @@ Mockups: https://claude.ai/artifact/AFUMnqe4fK5gs3TCoMKdLj
 - **Repo is public**: no secrets, keys, logins or home IP addresses are ever committed. Everything sensitive is entered in the app and stored encrypted on the phone (Android Keystore), excluded from backups.
 
 ### Device behaviour
-- **TV (TCL Google TV):** controlled directly over Wi-Fi (Android TV Remote protocol, one-time pairing code). **Power via the IR blaster**, but only sent when the TV reports off/unreachable, because IR power is a toggle. Quick launch: Penumbra Plus, YouTube, Spotify. Tile shows "Now playing": the app currently open (app name, not the show title).
+- **TV (TCL Google TV):** controlled directly over Wi-Fi (Android TV Remote protocol, one-time pairing code). **Power via the IR blaster**, but only sent when the TV reports off/unreachable, because IR power is a toggle. Quick launch: Penumbra Plus, YouTube, Spotify (step 7 adds picking any installed app). Tile shows "Now playing": the app currently open (app name, not the show title).
 - **Fan (IR):** one power *toggle* + direct speed buttons (pressing a speed turns it on at that speed). So:
   - "Fan on" = send last used speed (always lands on).
   - "Fan off" (All off, sleep timer) = send speed 1, then power: guaranteed off from any state (brief blip if it was already off).
@@ -79,9 +79,23 @@ Each step ends with a release the user installs through the in-app updater and t
 4. **Google TV:** pairing code, real on/off, Now playing, D-pad, volume, keyboard, app shortcuts.
 5. **Widget + Quick Settings tiles:** home-screen widget (required) with tiles; QS tiles for Geyser, TV power, Fan.
 6. **HomeMate via Tuya:** guided Tuya developer setup, account link, list remotes, local-first control, fan (speeds, safe off) and LEDs (on/off), TV power fallback.
-7. **Movie scene and All off** (with the safe-toggle logic above) + undo.
-8. **Night mode** + first-run setup wizard polish.
-9. **Away from home:** Geyser via TP-Link cloud, fan/LEDs/TV power via Tuya cloud. Bulb and TV direct controls stay home-only.
-10. **Small extras:** fan sleep timer.
+7. **TV debugging-port link** (optional extra on top of the TV Remote driver; same access Afterglow uses). Nook connects to the TV's debugging port 5555 on the home Wi-Fi (dadb; USB debugging on, "Always allow" Nook's key once on the TV; key stored encrypted on the phone).
+   - **Exact off:** `KEYCODE_SLEEP` (only ever turns the TV off). Used by All off and Movie.
+   - **App picker:** list installed apps, choose shortcuts (Penumbra Plus picked from the list; replaces "learn the open app"), launch any app by package.
+   - **Real Now playing:** title and play/pause from the TV's media sessions, not just the app name.
+   - **Typing** into any app's search box (`input text`, small throttled chunks, like Afterglow).
+   - If debugging gets switched off (firmware updates do this), say so clearly and fall back to the TV Remote driver. Power-on still via IR / TV Remote.
+   - Note: anyone on the home Wi-Fi can *ask* for debugging access; the TV must allow each device. Same exposure as Afterglow's takeover.
+8. **Movie scene and All off** (with the safe-toggle logic above) + undo.
+9. **Night mode** + first-run setup wizard polish.
+10. **Away from home:** Geyser via TP-Link cloud, fan/LEDs/TV power via Tuya cloud. Bulb and TV direct controls stay home-only.
+11. **Small extras:** fan sleep timer; TV sleep timer from the phone, combined with the fan's into one bedtime action (needs step 7).
 
 **Later / parked:** scene editor, room UI, schedules, phone volume keys for the TV.
+
+## Afterglow (the user's TV launcher, repo aviato28/afterglow) — later, changes on the Afterglow side
+
+Afterglow's phone companion (QR + local web server) is being scrapped, so Nook does **not** depend on it; step 7 talks to the TV's debugging port directly. These ideas need Afterglow itself to change, and are parked until the Tuya step (6) lands:
+- **Room controls from the TV remote:** Bulb and Movie tiles in Afterglow's quick panel; a learned remote button runs Movie. WiZ is plain local UDP, so Afterglow can drive the bulb itself; LEDs/fan would need Tuya on the TV too (heavier).
+- **Automatic cinema lighting:** when playback starts on the TV, dim the bulb (and LEDs on). Lives in Afterglow, because Nook does no background work.
+- **Shared sleep timer:** Afterglow's TV sleep timer and Nook's fan timer end together.
