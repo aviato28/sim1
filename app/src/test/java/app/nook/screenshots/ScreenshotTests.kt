@@ -286,4 +286,13 @@ class ScreenshotTests {
         settle()
         shot("wizard_welcome")
     }
+
+    @Test fun home_movie() {
+        rule.setContent { NookTheme { HomeScreen(homeVm(null), onOpenSettings = {}) } }
+        settle()
+        rule.onNodeWithText("Movie").performClick()
+        settle()
+        rule.onNodeWithText("Movie on").assertExists()
+        shot("home_movie")
+    }
 }
